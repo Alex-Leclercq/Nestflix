@@ -53,15 +53,21 @@ export function creerClientTmdb({ cle, fetch: appeler = (...a) => fetch(...a) })
       return resultat.results ?? [];
     },
 
-    // Fiche complète : détails, générique, affiches (françaises, sans texte et anglaises),
-    // vidéos (bandes-annonces), classifications par pays et traductions (titre anglais).
+    // Fiche complète, avec tout ce que TMDB sait du film : détails, générique complet, vidéos,
+    // classifications par pays, traductions, mots-clés, identifiants (IMDb…), titres alternatifs,
+    // plateformes. Les images sont demandées à part, sans filtre de langue : toutes les affiches.
+    // La réponse est enregistrée telle quelle dans le dépôt (tmdb.json), à côté de la fiche.
     async details(id) {
-      return requete(`/movie/${encodeURIComponent(id)}`, {
-        language: "fr-FR",
-        append_to_response: "credits,images,videos,release_dates,translations",
-        include_image_language: "fr,null,en",
-        include_video_language: "fr,en,null",
-      });
+      const numero = encodeURIComponent(id);
+      const [fiche, images] = await Promise.all([
+        requete(`/movie/${numero}`, {
+          language: "fr-FR",
+          append_to_response: "credits,videos,release_dates,translations,keywords,external_ids,alternative_titles,watch/providers",
+          include_video_language: "fr,en,null",
+        }),
+        requete(`/movie/${numero}/images`),
+      ]);
+      return { ...fiche, images };
     },
   };
 }

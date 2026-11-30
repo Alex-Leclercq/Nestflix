@@ -2,9 +2,9 @@
 // Ouvrir tests/test-films.html avec le serveur local.
 
 import {
-  affichesProposees, classer, libelleClassification, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
+  affichesProposees, classer, completerFiche, libelleClassification, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
 } from "../js/films.js";
-import { ajouter, modifier, recevoir, supprimer } from "../js/synchro.js";
+import { ajouter, completerDepuisTmdb, modifier, recevoir, supprimer } from "../js/synchro.js";
 
 function egal(obtenu, attendu) {
   const a = JSON.stringify(obtenu);
@@ -43,7 +43,15 @@ const DETAILS_TMDB = {
     { site: "Vimeo", key: "123456", iso_639_1: "fr", type: "Trailer", official: true },
   ] },
   credits: {
-    crew: [{ job: "Director", name: "Denis Villeneuve" }, { job: "Producer", name: "Mary Parent" }],
+    crew: [
+      { job: "Director", department: "Directing", name: "Denis Villeneuve" },
+      { job: "Producer", department: "Production", name: "Mary Parent" },
+      { job: "Novel", department: "Writing", name: "Frank Herbert" },
+      { job: "Screenplay", department: "Writing", name: "Jon Spaihts" },
+      { job: "Screenplay", department: "Writing", name: "Denis Villeneuve" },
+      { job: "Original Music Composer", department: "Sound", name: "Hans Zimmer" },
+      { job: "Music Supervisor", department: "Sound", name: "Quelqu'un" },
+    ],
     cast: Array.from({ length: 10 }, (_, i) => ({ name: `Acteur ${i}`, character: i === 1 ? "" : `Rôle ${i}`, order: 9 - i })),
   },
   images: {
@@ -97,6 +105,8 @@ const tests = {
     egal(fiche.critique, "");
     egal(fiche.tmdb, 438631);
     egal(fiche.titreAnglais, "Dune: Part One");
+    egal(fiche.scenaristes, ["Jon Spaihts", "Denis Villeneuve", "Frank Herbert"]);
+    egal(fiche.compositeurs, ["Hans Zimmer"]);
     egal(fiche.pays, ["États-Unis", "Canada"]);
     egal(fiche.classification, "12");
     egal(fiche.slogan, "Au-delà de la peur, le destin vous attend.");
@@ -109,6 +119,20 @@ const tests = {
     egal(ficheDepuisTmdb({ title: "Léon", original_title: "Léon", original_language: "fr" }).titreAnglais, null);
     egal(ficheDepuisTmdb({ title: "Léon", videos: { results: [] } }).bandeAnnonce, null);
     egal(ficheDepuisTmdb({ title: "Léon" }).classification, null);
+  },
+
+  "Compléter une fiche : ajoute les champs absents, ne touche jamais aux autres"() {
+    const ancienne = {
+      id: "dune-2021", titre: "Dune corrigé", titreOriginal: null, annee: 2021, duree: 155, realisateurs: ["D. V."],
+      acteurs: [], genres: [], saga: null, synopsis: "Mon synopsis", formats: ["4k"], statut: "incontournable",
+      critique: "Superbe", dateAjout: "2026-11-30", tmdb: 438631, jaquette: "jaquette.jpg",
+    };
+    const { film, ajoutes } = completerFiche(ancienne, DETAILS_TMDB);
+    egal(ajoutes, ["titreAnglais", "pays", "classification", "scenaristes", "compositeurs", "slogan", "bandeAnnonce"]);
+    egal([film.titre, film.synopsis, film.realisateurs, film.saga, film.statut, film.critique, film.formats],
+      ["Dune corrigé", "Mon synopsis", ["D. V."], null, "incontournable", "Superbe", ["4k"]]);
+    egal(film.compositeurs, ["Hans Zimmer"]);
+    egal(completerFiche(film, DETAILS_TMDB).ajoutes, []);
   },
 
   "Classification et bande-annonce : libellés et adresses acceptées"() {
@@ -212,6 +236,27 @@ const tests = {
     egal((await recevoir({ github, stockage })).change, false);
   },
 
+  async "Complétion : tmdb.json enregistré, fiche complétée sur la version de GitHub"() {
+    const { github, stockage, depot } = fauxEnvironnement({
+      "films/a/film.json": JSON.stringify(film("a", { tmdb: 7, statut: "vu" })),
+    });
+    await recevoir({ github, stockage });
+    egal((await stockage.lireFilm("a")).aTmdb, false);
+    // Critique écrite depuis le PC entre-temps : elle est conservée.
+    depot.ecrire("films/a/film.json", JSON.stringify(film("a", { tmdb: 7, statut: "vu", critique: "PC" })));
+    const { ajoutes } = await completerDepuisTmdb({
+      github, stockage, id: "a", details: { id: 7, tagline: "Slogan" },
+      completer: (f) => completerFiche(f, { id: 7, tagline: "Slogan" }),
+    });
+    const final = JSON.parse(depot.lire("films/a/film.json"));
+    egal([final.critique, final.statut, final.slogan], ["PC", "vu", "Slogan"]);
+    egal(ajoutes.includes("slogan"), true);
+    egal(depot.existe("films/a/tmdb.json"), true);
+    egal((await stockage.lireFilm("a")).aTmdb, true);
+    await recevoir({ github, stockage, forcer: true });
+    egal((await stockage.lireFilm("a")).aTmdb, true);
+  },
+
   async "Synchro : un film supprimé sur GitHub disparaît du téléphone, une fiche illisible est signalée"() {
     const { github, stockage, depot } = fauxEnvironnement({
       "films/a/film.json": JSON.stringify(film("a")),
@@ -238,6 +283,12 @@ const tests = {
     egal([final.statut, final.critique], ["vu", "écrit sur le PC"]);
     await supprimer({ github, stockage, id: "x" });
     egal(depot.existe("films/x/film.json") || depot.existe("films/x/jaquette.jpg"), false);
+    // La réponse complète de TMDB est enregistrée à côté de la fiche, et supprimée avec elle.
+    await ajouter({ github, stockage, film: film("y", { tmdb: 1 }), tmdb: { id: 1, budget: 5 } });
+    egal(JSON.parse(depot.lire("films/y/tmdb.json")).budget, 5);
+    egal((await stockage.lireFilm("y")).aTmdb, true);
+    await supprimer({ github, stockage, id: "y" });
+    egal(depot.existe("films/y/tmdb.json"), false);
     egal(await stockage.lireFilm("x"), undefined);
   },
 };

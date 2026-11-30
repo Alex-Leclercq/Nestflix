@@ -6,10 +6,13 @@
 import { ficheEnJson } from "./films.js";
 
 const CHEMIN_FICHE = /^films\/([^/]+)\/film\.json$/;
+const CHEMIN_TMDB = /^films\/([^/]+)\/tmdb\.json$/;
 const CHEMIN_JAQUETTE = /^films\/([^/]+)\/(jaquette\.(?:jpe?g|png|webp))$/;
 
 export const cheminFiche = (id) => `films/${id}/film.json`;
 export const cheminDossier = (id) => `films/${id}`;
+export const cheminTmdb = (id) => `films/${id}/tmdb.json`;
+const reponseEnJson = (details) => JSON.stringify(details, null, 2) + "\n";
 
 // Reçoit les changements de GitHub. Ne télécharge que les fiches dont l'empreinte a changé.
 // Renvoie { change, erreurs } ; erreurs = fiches illisibles, ignorées.
@@ -21,12 +24,15 @@ export async function recevoir({ github, stockage, forcer = false }) {
   const arbre = await github.arborescence(commit);
   const fiches = new Map();
   const jaquettes = new Map();
+  const avecTmdb = new Set();
   for (const entree of arbre) {
     if (entree.type !== "blob") continue;
     const fiche = CHEMIN_FICHE.exec(entree.path);
     if (fiche) fiches.set(fiche[1], entree.sha);
     const jaquette = CHEMIN_JAQUETTE.exec(entree.path);
     if (jaquette) jaquettes.set(jaquette[1], { sha: entree.sha, nom: jaquette[2] });
+    const reponseTmdb = CHEMIN_TMDB.exec(entree.path);
+    if (reponseTmdb) avecTmdb.add(reponseTmdb[1]);
   }
 
   const locaux = new Map((await stockage.lireFilms()).map((e) => [e.id, e]));
@@ -45,8 +51,9 @@ export async function recevoir({ github, stockage, forcer = false }) {
     }
     const jaquette = film.jaquette ? jaquettes.get(id) : null;
     const jaquetteSha = jaquette && jaquette.nom === film.jaquette ? jaquette.sha : null;
-    if (!local || local.sha !== sha || local.jaquetteSha !== jaquetteSha) {
-      await stockage.ecrireFilm({ id, film, sha, jaquetteSha });
+    const aTmdb = avecTmdb.has(id);
+    if (!local || local.sha !== sha || local.jaquetteSha !== jaquetteSha || Boolean(local.aTmdb) !== aTmdb) {
+      await stockage.ecrireFilm({ id, film, sha, jaquetteSha, aTmdb });
     }
   }
   for (const id of locaux.keys()) if (!fiches.has(id)) await stockage.supprimerFilm(id);
@@ -54,17 +61,35 @@ export async function recevoir({ github, stockage, forcer = false }) {
   return { change: true, erreurs };
 }
 
-// Ajoute un film : la fiche et la jaquette partent dans le même commit.
-export async function ajouter({ github, stockage, film, jaquette = null }) {
+// Ajoute un film : la fiche, la jaquette et la réponse complète de TMDB partent dans le même commit.
+export async function ajouter({ github, stockage, film, jaquette = null, tmdb = null }) {
   const fichiers = [{ chemin: cheminFiche(film.id), contenu: ficheEnJson(film) }];
+  if (tmdb) fichiers.push({ chemin: cheminTmdb(film.id), contenu: reponseEnJson(tmdb) });
   const cheminJaquette = jaquette && film.jaquette ? `${cheminDossier(film.id)}/${film.jaquette}` : null;
   if (cheminJaquette) fichiers.push({ chemin: cheminJaquette, contenu: jaquette });
   const { empreintes } = await github.ecrireFichiers(fichiers, `Ajout : ${film.titre}`);
   const jaquetteSha = cheminJaquette ? empreintes[cheminJaquette] : null;
   if (jaquetteSha) await stockage.ecrireJaquette(jaquetteSha, jaquette);
-  const entree = { id: film.id, film, sha: empreintes[cheminFiche(film.id)], jaquetteSha };
+  const entree = { id: film.id, film, sha: empreintes[cheminFiche(film.id)], jaquetteSha, aTmdb: Boolean(tmdb) };
   await stockage.ecrireFilm(entree);
   return entree;
+}
+
+// Complète un film ajouté avant : enregistre la réponse complète de TMDB (tmdb.json) et ajoute à la fiche
+// les champs qui lui manquent, sans toucher aux autres. Part de la version de GitHub de la fiche.
+// completer(film) renvoie { film, ajoutes } (voir completerFiche dans films.js).
+export async function completerDepuisTmdb({ github, stockage, id, details, completer }) {
+  const local = await stockage.lireFilm(id);
+  if (!local) throw new Error("Film introuvable sur le téléphone.");
+  const distant = await github.lireFichier(cheminFiche(id));
+  if (!distant) throw new Error("Ce film a été supprimé depuis un autre appareil.");
+  const { film, ajoutes } = completer({ ...JSON.parse(distant.texte), id });
+  const fichiers = [{ chemin: cheminTmdb(id), contenu: reponseEnJson(details) }];
+  if (ajoutes.length) fichiers.push({ chemin: cheminFiche(id), contenu: ficheEnJson(film) });
+  const { empreintes } = await github.ecrireFichiers(fichiers, `Fiche complétée : ${film.titre}`);
+  const entree = { ...local, film, sha: empreintes[cheminFiche(id)] ?? distant.sha, aTmdb: true };
+  await stockage.ecrireFilm(entree);
+  return { entree, ajoutes };
 }
 
 // Modifie des champs d'un film (statut, critique…). Si la fiche a changé sur GitHub entre-temps

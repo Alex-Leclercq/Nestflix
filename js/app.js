@@ -3,16 +3,16 @@
 // construits avec el(), qui ne crée que des nœuds texte.
 
 import {
-  CLASSEMENTS, DUREE_SANS_LIMITE, FORMATS, STATUTS, affichesProposees, classer, dateDuJour, ficheDepuisTmdb,
-  ficheManuelle, filtrer, formaterDuree, genresPresents, identifiant, libelleClassification, libelleFormat, libelleStatut,
-  lienBandeAnnonceValide, lireStatut, pastilleClassification,
+  CLASSEMENTS, DUREE_SANS_LIMITE, FORMATS, STATUTS, affichesProposees, classer, completerFiche, dateDuJour,
+  ficheDepuisTmdb, ficheManuelle, filtrer, formaterDuree, genresPresents, identifiant, libelleClassification,
+  libelleFormat, libelleStatut, lireStatut, pastilleClassification,
 } from "./films.js";
 import { ErreurGitHub, creerClientGitHub } from "./github.js";
 import { ouvrirStockage } from "./stockage.js";
-import { ajouter, modifier, recevoir, supprimer } from "./synchro.js";
+import { ajouter, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -57,7 +57,6 @@ const ICONES = {
   poubelle: "M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3",
   croix: "M6 6l12 12 M18 6 6 18",
   photo: "M4 8h3l2-3h6l2 3h3v11H4z M12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7z",
-  lecture: "M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z M10 9v6l5-3z",
 };
 
 function icone(nom, classe = "icone") {
@@ -722,9 +721,6 @@ function ecranFilm(id) {
             "aria-label": libelleClassification(film.classification),
           }, pastilleClassification(film.classification)) : null) : null,
         film.genres?.length ? el("p", { classe: "film-genres" }, film.genres.join(", ")) : null)),
-    lienBandeAnnonceValide(film.bandeAnnonce) ? el("a", {
-      classe: "bouton bouton--large bande-annonce", href: film.bandeAnnonce, target: "_blank", rel: "noopener noreferrer",
-    }, icone("lecture"), "Voir la bande-annonce") : null,
     el("section", { classe: "bloc" },
       el("h2", { classe: "bloc__titre" }, "Mon statut"),
       el("div", { classe: "statuts", role: "group", "aria-label": "Statut" }, boutonsStatut)),
@@ -735,6 +731,12 @@ function ecranFilm(id) {
     film.realisateurs?.length ? el("section", { classe: "bloc" },
       el("h2", { classe: "bloc__titre" }, film.realisateurs.length > 1 ? "Réalisateurs" : "Réalisateur"),
       el("div", { classe: "noms" }, film.realisateurs.map((nom) => lienRecherche(nom)))) : null,
+    film.scenaristes?.length ? el("section", { classe: "bloc" },
+      el("h2", { classe: "bloc__titre" }, "Scénario"),
+      el("div", { classe: "noms" }, film.scenaristes.map((nom) => lienRecherche(nom)))) : null,
+    film.compositeurs?.length ? el("section", { classe: "bloc" },
+      el("h2", { classe: "bloc__titre" }, "Musique"),
+      el("div", { classe: "noms" }, film.compositeurs.map((nom) => lienRecherche(nom)))) : null,
     film.acteurs?.length ? el("section", { classe: "bloc" },
       el("h2", { classe: "bloc__titre" }, "Acteurs principaux"),
       el("ul", { classe: "acteurs" }, film.acteurs.map((a) => el("li", {},
@@ -881,7 +883,10 @@ function ecranAjoutTmdb(idTmdb) {
       return;
     }
     const apercu = ficheDepuisTmdb(details);
-    const affiches = affichesProposees(details).slice(0, 18);
+    // Toutes les affiches de TMDB, françaises d'abord ; les premières seulement au départ.
+    const affiches = affichesProposees(details);
+    const PREMIERES = 24;
+    const LANGUES = { fr: "FR", en: "EN", null: "Sans texte" };
     let afficheChoisie = affiches[0]?.chemin ?? null;
 
     const vignettes = affiches.map((a) => el("button", {
@@ -891,7 +896,14 @@ function ecranAjoutTmdb(idTmdb) {
         afficheChoisie = a.chemin;
         vignettes.forEach((v, i) => v.setAttribute("aria-pressed", String(affiches[i].chemin === afficheChoisie)));
       },
-    }, el("img", { src: urlImage(a.chemin, "w185"), alt: "", loading: "lazy" })));
+      hidden: affiches.indexOf(a) >= PREMIERES,
+    }, el("img", { src: urlImage(a.chemin, "w185"), alt: "", loading: "lazy" }),
+    el("span", { classe: "choix-affiche__langue" }, LANGUES[String(a.langue)] ?? String(a.langue).toUpperCase())));
+    const autres = affiches.length - PREMIERES;
+    const voirToutes = autres > 0 ? el("button", {
+      type: "button", classe: "bouton bouton--discret voir-affiches",
+      onclick: () => { vignettes.forEach((v) => { v.hidden = false; }); voirToutes.remove(); },
+    }, `Voir les ${autres} autres affiches`) : null;
     const sansJaquette = el("button", {
       type: "button", classe: "choix-affiche choix-affiche--aucune", "aria-pressed": String(!afficheChoisie),
       onclick: () => {
@@ -923,7 +935,7 @@ function ecranAjoutTmdb(idTmdb) {
             statut: choix.statut, date: dateDuJour(), jaquette: octets ? "jaquette.jpg" : null,
           }),
         };
-        await ajouter({ github: etat.github, stockage: etat.stockage, film, jaquette: octets });
+        await ajouter({ github: etat.github, stockage: etat.stockage, film, jaquette: octets, tmdb: details });
         await rechargerFilms();
         etat.recherche = { texte: "", resultats: [] };
         annoncer(`« ${film.titre} » ajouté à ta collection.`);
@@ -942,8 +954,8 @@ function ecranAjoutTmdb(idTmdb) {
       apercu.titreOriginal ? el("p", { classe: "film-original" }, apercu.titreOriginal) : null,
       infos ? el("p", { classe: "film-infos" }, infos) : null,
       el("fieldset", { classe: "groupe-filtres" }, el("legend", {}, "Jaquette"),
-        affiches.length ? el("p", { classe: "aide" }, "Choisis celle qui ressemble le plus à ton boîtier.") : null,
-        el("div", { classe: "grille-affiches" }, vignettes, sansJaquette)),
+        affiches.length ? el("p", { classe: "aide" }, `${affiches.length} affiche${affiches.length > 1 ? "s" : ""} sur TMDB. Choisis celle qui ressemble le plus à ton boîtier.`) : null,
+        el("div", { classe: "grille-affiches" }, vignettes, sansJaquette), voirToutes),
       ...choix.elements, aide, boutonAjouter);
   })();
   return page;
@@ -977,6 +989,8 @@ function ecranSaisieManuelle() {
     annee: champ("annee", "Année", { inputmode: "numeric", maxlength: 4 }),
     duree: champ("duree", "Durée (en minutes)", { inputmode: "numeric", maxlength: 3 }),
     realisateurs: champ("realisateurs", "Réalisateur(s), séparés par des virgules"),
+    scenaristes: champ("scenaristes", "Scénariste(s), séparés par des virgules"),
+    compositeurs: champ("compositeurs", "Compositeur(s) de la musique, séparés par des virgules"),
     acteurs: champ("acteurs", "Acteurs principaux, un par ligne : « Nom (rôle) »", { rows: 4 }, "textarea"),
     genres: champ("genres", "Genres, séparés par des virgules"),
     saga: champ("saga", "Saga"),
@@ -1167,6 +1181,47 @@ function ecranReglages() {
     majEtatSynchro();
   });
 
+  // Compléter les fiches ajoutées avant que l'application ne garde toute la réponse de TMDB.
+  const aCompleter = () => etat.entrees.filter((e) => e.film.tmdb && !e.aTmdb);
+  const etatCompletion = el("p", { classe: "etat-reglage", role: "status", hidden: true });
+  const boutonCompleter = el("button", { type: "button", classe: "bouton bouton--principal" }, "Compléter les fiches");
+  const majCompletion = () => {
+    const nombre = aCompleter().length;
+    boutonCompleter.disabled = !nombre;
+    if (!nombre) afficherEtat(etatCompletion, "Toutes les fiches sont complètes.", "ok");
+    else afficherEtat(etatCompletion, `${nombre} fiche${nombre > 1 ? "s" : ""} à compléter.`, "info");
+  };
+  majCompletion();
+  boutonCompleter.addEventListener("click", async () => {
+    if (!pretPourEcrire()) return;
+    if (!etat.tmdb) { afficherEtat(etatCompletion, "Enregistre d'abord ta clé TMDB.", "erreur"); return; }
+    boutonCompleter.disabled = true;
+    await synchroniser();
+    const liste = aCompleter();
+    let faits = 0;
+    const echecs = [];
+    for (const entree of liste) {
+      afficherEtat(etatCompletion, `Complétion de « ${entree.film.titre} » (${faits + 1} sur ${liste.length})…`, "attente");
+      try {
+        const details = await etat.tmdb.details(entree.film.tmdb);
+        await completerDepuisTmdb({
+          github: etat.github, stockage: etat.stockage, id: entree.id, details,
+          completer: (film) => completerFiche(film, details),
+        });
+        faits++;
+      } catch (erreur) {
+        echecs.push(`${entree.film.titre} (${messageErreur(erreur)})`);
+      }
+    }
+    await rechargerFilms();
+    if (echecs.length) afficherEtat(etatCompletion, `${faits} fiche${faits > 1 ? "s" : ""} complétée${faits > 1 ? "s" : ""}. Échec : ${echecs.join(", ")}.`, "erreur");
+    else {
+      afficherEtat(etatCompletion, `${faits} fiche${faits > 1 ? "s" : ""} complétée${faits > 1 ? "s" : ""}.`, "ok");
+      annoncer("Fiches complétées.");
+    }
+    boutonCompleter.disabled = !aCompleter().length;
+  });
+
   const ligne = (libelle, saisie) => el("div", { classe: "formulaire__ligne" }, el("label", { for: saisie.id }, libelle), saisie);
 
   ajouterA(page, 
@@ -1180,6 +1235,10 @@ function ecranReglages() {
       el("p", { classe: "aide" }, "Sert à retrouver les films quand tu en ajoutes un. Sur themoviedb.org : Paramètres → API. La « clé d'API » ou le « jeton d'accès en lecture » conviennent."),
       ligne("Clé", champTmdb),
       el("div", { classe: "bloc__actions" }, boutonTmdb), etatTmdb),
+    el("section", { classe: "bloc" },
+      el("h2", { classe: "bloc__titre" }, "Fiches des films"),
+      el("p", { classe: "aide" }, "Ajoute aux films déjà enregistrés les informations qui leur manquent (titre anglais, pays, scénario, musique…) et toute la réponse de TMDB. Ton statut, ta critique, tes formats et ta jaquette ne sont pas touchés."),
+      el("div", { classe: "bloc__actions" }, boutonCompleter), etatCompletion),
     el("section", { classe: "bloc" },
       el("h2", { classe: "bloc__titre" }, "Synchronisation"),
       el("p", { classe: "aide" }, "Automatique à l'ouverture et à chaque retour dans l'application."),
