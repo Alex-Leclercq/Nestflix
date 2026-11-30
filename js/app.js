@@ -11,7 +11,7 @@ import { ouvrirStockage } from "./stockage.js";
 import { ajouter, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.1.2";
+const VERSION = "0.1.3";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -32,6 +32,12 @@ function el(balise, attributs = {}, ...enfants) {
     noeud.append(enfant instanceof Node ? enfant : document.createTextNode(String(enfant)));
   }
   return noeud;
+}
+
+// Ajoute des enfants à un élément existant, en ignorant les absents (null, false) : sinon
+// append() les afficherait en toutes lettres (« null »).
+function ajouterA(parent, ...enfants) {
+  parent.append(...enfants.flat(Infinity).filter((enfant) => enfant != null && enfant !== false));
 }
 
 const NS = "http://www.w3.org/2000/svg";
@@ -290,7 +296,7 @@ function ecranCollection({ incontournables = false } = {}) {
   const f = etat.filtres;
 
   if (!etat.github) {
-    page.append(el("div", { classe: "carte-info" },
+    ajouterA(page, el("div", { classe: "carte-info" },
       el("h2", {}, "Bienvenue dans Nestflix"),
       el("p", {}, "Pour afficher ta collection, connecte l'application à ton dépôt de films GitHub."),
       el("a", { classe: "bouton bouton--principal", href: "#/reglages" }, "Ouvrir les réglages")));
@@ -328,7 +334,7 @@ function ecranCollection({ incontournables = false } = {}) {
   const compteur = el("p", { classe: "compteur" });
   const boutonHasard = el("button", { type: "button", classe: "bouton-hasard" }, icone("hasard"), "Au hasard");
   const resultats = el("div", { classe: "resultats" });
-  page.append(barre, el("div", { classe: "compteur-ligne" }, compteur, boutonHasard), resultats);
+  ajouterA(page, barre, el("div", { classe: "compteur-ligne" }, compteur, boutonHasard), resultats);
 
   // Filtres du panneau : statuts (sauf pour les incontournables), formats, genre.
   const pastille = (libelle, actif, action) => el("button", {
@@ -343,7 +349,8 @@ function ecranCollection({ incontournables = false } = {}) {
 
   function construirePanneau() {
     const genres = genresPresents(filmsSeuls());
-    panneau.replaceChildren(
+    panneau.replaceChildren();
+    ajouterA(panneau, 
       incontournables ? null : el("fieldset", { classe: "groupe-filtres" }, el("legend", {}, "Statut"),
         el("div", { classe: "pastilles" }, STATUTS.map((s) =>
           pastille(s.libelle, f.statuts.has(s.valeur), () => basculer(f.statuts, s.valeur))))),
@@ -621,7 +628,7 @@ function ecranFilm(id) {
   const entree = entreeDe(id);
   const page = el("article", { classe: "page page--film" });
   if (!entree) {
-    page.append(el("div", { classe: "barre-film" }, boutonRetour()),
+    ajouterA(page, el("div", { classe: "barre-film" }, boutonRetour()),
       el("p", { classe: "vide" }, "Ce film n'est plus dans la collection."));
     return page;
   }
@@ -696,7 +703,7 @@ function ecranFilm(id) {
 
   const dateAjout = film.dateAjout ? new Date(`${film.dateAjout}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : null;
 
-  page.append(
+  ajouterA(page, 
     el("div", { classe: "barre-film" }, boutonRetour()),
     el("div", { classe: "film-haut" },
       jaquetteAgrandissable(entree),
@@ -756,7 +763,7 @@ function ecranRecherche() {
     el("a", { href: "#/saisie" }, "Le saisir à la main"));
 
   if (!etat.tmdb) {
-    page.append(el("div", { classe: "carte-info" },
+    ajouterA(page, el("div", { classe: "carte-info" },
       el("p", {}, "Pour retrouver les films automatiquement, enregistre ta clé TMDB dans les réglages."),
       el("a", { classe: "bouton bouton--principal", href: "#/reglages" }, "Ouvrir les réglages")), lienManuel);
     return page;
@@ -768,7 +775,7 @@ function ecranRecherche() {
   });
   const liste = el("ul", { classe: "resultats-tmdb" });
   const etatRecherche = el("p", { classe: "vide", hidden: true });
-  page.append(el("label", { classe: "recherche recherche--seule" }, icone("recherche"), champ), etatRecherche, liste, lienManuel);
+  ajouterA(page, el("label", { classe: "recherche recherche--seule" }, icone("recherche"), champ), etatRecherche, liste, lienManuel);
 
   const dejaPresents = new Map(filmsSeuls().filter((f) => f.tmdb).map((f) => [f.tmdb, f.id]));
 
@@ -917,7 +924,7 @@ function ecranAjoutTmdb(idTmdb) {
 
     const infos = [apercu.annee, formaterDuree(apercu.duree), apercu.realisateurs.join(", ")].filter(Boolean).join(" · ");
     page.lastChild.remove();
-    page.append(
+    ajouterA(page, 
       el("h1", { classe: "film-titre" }, apercu.titre),
       apercu.titreOriginal ? el("p", { classe: "film-original" }, apercu.titreOriginal) : null,
       infos ? el("p", { classe: "film-infos" }, infos) : null,
@@ -1149,7 +1156,7 @@ function ecranReglages() {
 
   const ligne = (libelle, saisie) => el("div", { classe: "formulaire__ligne" }, el("label", { for: saisie.id }, libelle), saisie);
 
-  page.append(
+  ajouterA(page, 
     el("section", { classe: "bloc" },
       el("h2", { classe: "bloc__titre" }, "Connexion à GitHub"),
       el("p", { classe: "aide" }, "Le dépôt privé qui contient tes films, et un jeton limité à ce dépôt (permission « Contents » en lecture et écriture)."),
