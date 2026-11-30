@@ -7,7 +7,10 @@ films/
   dune-2021/
     film.json       ← la fiche
     jaquette.jpg    ← la jaquette (facultative)
+    tmdb.json       ← la réponse complète de TMDB au moment de l'ajout (facultative)
 ```
+
+`tmdb.json` garde **tout** ce que TMDB savait du film le jour de l'ajout (générique complet, toutes les affiches, vidéos, classifications de tous les pays, traductions, mots-clés, identifiant IMDb, budget, recettes, plateformes…). L'application ne s'en sert pas pour afficher la collection, mais une information qu'on voudra afficher plus tard pourra en être tirée sans rien demander à TMDB.
 
 ## Identifiant
 
@@ -37,6 +40,8 @@ L'identifiant ne change plus après la création, même si le titre est corrigé
 | `pays` | liste de textes | Pays de production, en français (« France », « États-Unis »). |
 | `classification` | texte ou `null` | Classification française telle que donnée par TMDB : `"U"` (tous publics), `"10"`, `"12"`, `"16"`, `"18"`. |
 | `realisateurs` | liste de textes | Un ou plusieurs réalisateurs. |
+| `scenaristes` | liste de textes | Scénario : scénaristes, puis auteurs de l'histoire ou du livre adapté. |
+| `compositeurs` | liste de textes | Compositeur(s) de la musique originale. |
 | `acteurs` | liste d'objets | Acteurs principaux, dans l'ordre du générique (8 au plus) : `{ "nom": "…", "role": "…" }`, `role` pouvant être `null`. |
 | `genres` | liste de textes | Genres, en français (ceux de TMDB). |
 | `saga` | texte ou `null` | Nom de la saga (« Dune - Saga »). |
@@ -50,7 +55,7 @@ L'identifiant ne change plus après la création, même si le titre est corrigé
 | `tmdb` | nombre ou `null` | Numéro du film sur TMDB, pour référence. `null` pour une saisie manuelle. |
 | `jaquette` | texte ou `null` | Nom du fichier de la jaquette dans le dossier (`"jaquette.jpg"`), ou `null`. |
 
-Les champs `titreAnglais`, `pays`, `classification`, `slogan` et `bandeAnnonce` ont été ajoutés en version 0.2.0 : une fiche plus ancienne peut ne pas les avoir, ce qui équivaut à `null` (ou une liste vide).
+Les champs `titreAnglais`, `pays`, `classification`, `slogan` et `bandeAnnonce` (version 0.2.0), `scenaristes` et `compositeurs` (version 0.3.0) peuvent manquer dans une fiche plus ancienne : c'est équivalent à `null` (ou une liste vide). **Réglages → Fiches des films → Compléter les fiches** les ajoute sans toucher aux autres champs.
 
 ## Statuts
 

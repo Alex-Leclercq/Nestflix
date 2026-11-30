@@ -530,7 +530,20 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
   background: var(--surface);
   overflow: hidden;
 }
+.choix-affiche { position: relative; }
 .choix-affiche img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.choix-affiche__langue {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(16, 24, 40, 0.85);
+  color: var(--texte);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+.voir-affiches { margin-top: 10px; justify-self: start; }
 .choix-affiche[aria-pressed="true"] { border-color: var(--miel); }
 .choix-affiche--aucune { border: 1px dashed var(--bordure); color: var(--texte-doux); font-size: 0.8rem; padding: 6px; }
 .choix-affiche--aucune[aria-pressed="true"] { border: 3px solid var(--miel); color: var(--miel); }
@@ -703,5 +716,3 @@ body.plein-ecran .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
 }
 .etiquette--classification { border-color: #8a3a4c; color: #ffb3bf; }
 .slogan { margin: 0 0 10px; font-family: var(--police-titre); font-style: italic; font-size: 1.05rem; color: var(--miel); }
-.bande-annonce { margin-top: 18px; }
-.bande-annonce .icone { width: 22px; height: 22px; }

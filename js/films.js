@@ -118,7 +118,13 @@ export function ficheDepuisTmdb(details, { formats = [], statut = "pas-vu", date
   const original = texteOuNull(details.original_title);
   const annee = /^\d{4}/.test(details.release_date ?? "") ? Number(details.release_date.slice(0, 4)) : null;
   const equipe = details.credits?.crew ?? [];
-  const realisateurs = [...new Set(equipe.filter((p) => p.job === "Director").map((p) => p.name))];
+  const noms = (filtre) => [...new Set(equipe.filter(filtre).map((p) => p.name))];
+  const realisateurs = noms((p) => p.job === "Director");
+  // Scénario : scénaristes d'abord, puis les auteurs de l'histoire ou du livre adapté.
+  const ordreEcriture = (p) => ({ Screenplay: 0, Writer: 1, Story: 2, Novel: 3 }[p.job] ?? 4);
+  const scenaristes = [...new Set(equipe.filter((p) => p.department === "Writing")
+    .sort((a, b) => ordreEcriture(a) - ordreEcriture(b)).map((p) => p.name))];
+  const compositeurs = noms((p) => p.job === "Original Music Composer" || p.job === "Music");
   const acteurs = [...(details.credits?.cast ?? [])]
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     .slice(0, 8)
@@ -132,6 +138,8 @@ export function ficheDepuisTmdb(details, { formats = [], statut = "pas-vu", date
     classification: classificationTmdb(details),
     duree: details.runtime > 0 ? details.runtime : null,
     realisateurs,
+    scenaristes,
+    compositeurs,
     acteurs,
     genres: (details.genres ?? []).map((g) => g.name),
     saga: texteOuNull(details.belongs_to_collection?.name),
@@ -164,7 +172,8 @@ export function affichesProposees(details) {
 function texteCherchable(film) {
   return normaliser([
     film.titre, film.titreOriginal, film.titreAnglais, film.saga, film.annee, ...(film.pays ?? []),
-    ...(film.realisateurs ?? []), ...(film.acteurs ?? []).map((a) => a.nom), ...(film.genres ?? []),
+    ...(film.realisateurs ?? []), ...(film.scenaristes ?? []), ...(film.compositeurs ?? []),
+    ...(film.acteurs ?? []).map((a) => a.nom), ...(film.genres ?? []),
   ].filter(Boolean).join(" "));
 }
 
@@ -262,6 +271,8 @@ export function ficheManuelle(champs, { date = dateDuJour() } = {}) {
     classification: null,
     duree: nombre(champs.duree),
     realisateurs: liste(champs.realisateurs),
+    scenaristes: liste(champs.scenaristes),
+    compositeurs: liste(champs.compositeurs),
     acteurs,
     genres: liste(champs.genres),
     saga: texteOuNull(champs.saga),
@@ -277,13 +288,34 @@ export function ficheManuelle(champs, { date = dateDuJour() } = {}) {
   };
 }
 
+// Champs remplis depuis TMDB : ceux que « Compléter les fiches » peut ajouter à une fiche plus ancienne.
+const CHAMPS_TMDB = ["titreOriginal", "titreAnglais", "annee", "duree", "pays", "classification", "realisateurs",
+  "scenaristes", "compositeurs", "acteurs", "genres", "saga", "slogan", "synopsis", "bandeAnnonce"];
+
+// Ajoute à une fiche les champs qu'elle n'a pas encore, sans jamais modifier ceux qu'elle a
+// (même vides) : titre, statut, critique, formats et jaquette restent tels quels.
+// Renvoie { film, ajoutes } (ajoutes : noms des champs ajoutés).
+export function completerFiche(film, details) {
+  const depuisTmdb = ficheDepuisTmdb(details);
+  const complete = { ...film };
+  const ajoutes = [];
+  for (const cle of CHAMPS_TMDB) {
+    if (cle in film) continue;
+    complete[cle] = depuisTmdb[cle];
+    ajoutes.push(cle);
+  }
+  return { film: complete, ajoutes };
+}
+
+const LISTES = ["pays", "realisateurs", "scenaristes", "compositeurs", "acteurs", "genres", "formats"];
+
 // Ordre des champs dans film.json, pour des fichiers toujours rangés de la même façon.
 const ORDRE_CHAMPS = ["id", "titre", "titreOriginal", "titreAnglais", "annee", "duree", "pays", "classification",
-  "realisateurs", "acteurs", "genres", "saga", "slogan", "synopsis", "bandeAnnonce", "formats", "statut", "critique", "dateAjout", "tmdb", "jaquette"];
+  "realisateurs", "scenaristes", "compositeurs", "acteurs", "genres", "saga", "slogan", "synopsis", "bandeAnnonce", "formats", "statut", "critique", "dateAjout", "tmdb", "jaquette"];
 
 export function ficheEnJson(film) {
   const rangee = {};
-  for (const cle of ORDRE_CHAMPS) rangee[cle] = film[cle] ?? (["pays", "realisateurs", "acteurs", "genres", "formats"].includes(cle) ? [] : cle === "critique" ? "" : null);
+  for (const cle of ORDRE_CHAMPS) rangee[cle] = film[cle] ?? (LISTES.includes(cle) ? [] : cle === "critique" ? "" : null);
   for (const [cle, valeur] of Object.entries(film)) if (!(cle in rangee)) rangee[cle] = valeur;
   return JSON.stringify(rangee, null, 2) + "\n";
 }
