@@ -13,7 +13,7 @@ import { ouvrirStockage } from "./stockage.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.0";
+const VERSION = "0.4.1";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -270,7 +270,11 @@ async function afficher() {
     case "incontournables": contenu.append(ecranCollection({ incontournables: true })); break;
     default: contenu.append(ecranCollection());
   }
-  const position = etat.defilement.get(routeAffichee) ?? 0;
+  // Les listes (collection, incontournables) reviennent là où on les avait laissées ;
+  // tous les autres écrans (fiche d'un film…) s'ouvrent toujours en haut de la page.
+  const liste = route.nom === "collection" || route.nom === "incontournables";
+  const position = liste ? etat.defilement.get(routeAffichee) ?? 0 : 0;
+  window.scrollTo(0, position);
   requestAnimationFrame(() => window.scrollTo(0, position));
 }
 
@@ -1557,6 +1561,8 @@ function enregistrerServiceWorker() {
 }
 
 async function demarrer() {
+  // C'est l'application qui décide où placer la page à chaque écran, pas le navigateur.
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   etat.stockage = await ouvrirStockage();
   await chargerReglages();
   await rechargerFilms();
