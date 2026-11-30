@@ -3,16 +3,17 @@
 // construits avec el(), qui ne crée que des nœuds texte.
 
 import {
-  CLASSEMENTS, DUREE_SANS_LIMITE, FORMATS, STATUTS, affichesProposees, classer, completerFiche, dateDuJour,
+  CLASSEMENTS, DUREE_SANS_LIMITE, FORMATS, STATUTS, afficheParDefaut, affichesProposees, choisirResultat, classer,
+  completerFiche, dateDuJour, lireLigneImport,
   ficheDepuisTmdb, ficheManuelle, filtrer, formaterDuree, genresPresents, identifiant, libelleClassification,
   libelleFormat, libelleStatut, lireStatut, pastilleClassification,
 } from "./films.js";
 import { ErreurGitHub, creerClientGitHub } from "./github.js";
 import { ouvrirStockage } from "./stockage.js";
-import { ajouter, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
+import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -252,7 +253,7 @@ async function afficher() {
     const actif = lien.dataset.route === route.nom || (route.nom === "collection" && lien.dataset.route === "collection");
     if (actif) lien.setAttribute("aria-current", "page"); else lien.removeAttribute("aria-current");
   });
-  const pleinEcran = route.nom === "film";
+  const pleinEcran = route.nom === "film" || route.nom === "jaquette";
   document.body.classList.toggle("plein-ecran", pleinEcran);
 
   const contenu = vue();
@@ -263,6 +264,8 @@ async function afficher() {
       contenu.append(route.parametre ? ecranAjoutTmdb(route.parametre) : ecranRecherche());
       break;
     case "saisie": contenu.append(ecranSaisieManuelle()); break;
+    case "import": contenu.append(ecranImport()); break;
+    case "jaquette": contenu.append(ecranJaquette(route.parametre)); break;
     case "reglages": contenu.append(ecranReglages()); break;
     case "incontournables": contenu.append(ecranCollection({ incontournables: true })); break;
     default: contenu.append(ecranCollection());
@@ -747,6 +750,7 @@ function ecranFilm(id) {
       el("h2", { classe: "bloc__titre" }, "Ma critique"), zoneCritique,
       el("div", { classe: "bloc__actions" }, boutonCritique)),
     el("footer", { classe: "film-pied" },
+      el("a", { classe: "bouton bouton--discret", href: `#/jaquette/${encodeURIComponent(id)}` }, icone("photo"), "Changer la jaquette"),
       dateAjout ? el("p", {}, `Ajouté le ${dateAjout}`) : null,
       boutonSupprimer));
   return page;
@@ -774,8 +778,9 @@ function enteteSimple(titre) {
 
 function ecranRecherche() {
   const page = el("section", { classe: "page" }, enteteSimple("Ajouter un film"));
-  const lienManuel = el("p", { classe: "lien-manuel" }, "Film introuvable ? ",
-    el("a", { href: "#/saisie" }, "Le saisir à la main"));
+  const lienManuel = el("div", {},
+    el("p", { classe: "lien-manuel" }, "Beaucoup de films à ajouter ? ", el("a", { href: "#/import" }, "Importer une liste")),
+    el("p", { classe: "lien-manuel" }, "Film introuvable ? ", el("a", { href: "#/saisie" }, "Le saisir à la main")));
 
   if (!etat.tmdb) {
     ajouterA(page, el("div", { classe: "carte-info" },
@@ -887,7 +892,7 @@ function ecranAjoutTmdb(idTmdb) {
     const affiches = affichesProposees(details);
     const PREMIERES = 24;
     const LANGUES = { fr: "FR", en: "EN", null: "Sans texte" };
-    let afficheChoisie = affiches[0]?.chemin ?? null;
+    let afficheChoisie = afficheParDefaut(details);
 
     const vignettes = affiches.map((a) => el("button", {
       type: "button", classe: "choix-affiche", "aria-pressed": String(a.chemin === afficheChoisie),
@@ -958,6 +963,286 @@ function ecranAjoutTmdb(idTmdb) {
         el("div", { classe: "grille-affiches" }, vignettes, sansJaquette), voirToutes),
       ...choix.elements, aide, boutonAjouter);
   })();
+  return page;
+}
+
+// ---------------------------------------------------------------------------
+// Grille d'affiches à choisir (ajout d'un film, changement de jaquette)
+// ---------------------------------------------------------------------------
+
+// affiches : [{ chemin, langue }] ; choisie : chemin sélectionné au départ ; siChoix(chemin) à chaque choix.
+function grilleAffiches(affiches, choisie, siChoix) {
+  const PREMIERES = 24;
+  const LANGUES = { fr: "FR", en: "EN", null: "Sans texte" };
+  const vignettes = affiches.map((a, i) => el("button", {
+    type: "button", classe: "choix-affiche", "aria-pressed": String(a.chemin === choisie),
+    "aria-label": `Affiche ${LANGUES[String(a.langue)] ?? String(a.langue).toUpperCase()}`,
+    hidden: i >= PREMIERES && a.chemin !== choisie,
+    onclick: () => {
+      vignettes.forEach((v, j) => v.setAttribute("aria-pressed", String(i === j)));
+      siChoix(a.chemin);
+    },
+  }, el("img", { src: urlImage(a.chemin, "w185"), alt: "", loading: "lazy" }),
+  el("span", { classe: "choix-affiche__langue" }, LANGUES[String(a.langue)] ?? String(a.langue).toUpperCase())));
+  const cachees = vignettes.filter((v) => v.hidden).length;
+  const voirToutes = cachees ? el("button", {
+    type: "button", classe: "bouton bouton--discret voir-affiches",
+    onclick: () => { vignettes.forEach((v) => { v.hidden = false; }); voirToutes.remove(); },
+  }, `Voir les ${cachees} autres affiches`) : null;
+  return {
+    element: el("div", {}, el("div", { classe: "grille-affiches" }, vignettes), voirToutes),
+    deselectionner: () => vignettes.forEach((v) => v.setAttribute("aria-pressed", "false")),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Écran : changer la jaquette d'un film
+// ---------------------------------------------------------------------------
+
+function ecranJaquette(id) {
+  const entree = entreeDe(id);
+  const page = el("section", { classe: "page" }, el("div", { classe: "barre-film barre-film--fixe" }, boutonRetour()));
+  if (!entree) {
+    ajouterA(page, el("p", { classe: "vide" }, "Ce film n'est plus dans la collection."));
+    return page;
+  }
+  const { film } = entree;
+  let choix = null; // { chemin } (affiche TMDB) ou { photo } (octets)
+  const boutonEnregistrer = el("button", { type: "button", classe: "bouton bouton--principal bouton--large", disabled: true }, "Enregistrer cette jaquette");
+  const zoneAffiches = el("div", {}, el("p", { classe: "aide" }, film.tmdb && etat.tmdb ? "Chargement des affiches…" : ""));
+  let grille = null;
+
+  // Photo du boîtier, prise avec le téléphone ou choisie dans la galerie.
+  const apercuPhoto = el("div", { classe: "jaquette jaquette--apercu jaquette--vide", hidden: true });
+  const fichier = el("input", { type: "file", accept: "image/*", classe: "visuellement-cache", id: "photo-jaquette" });
+  fichier.addEventListener("change", async () => {
+    const choisi = fichier.files?.[0];
+    if (!choisi) return;
+    try {
+      const photo = await reduireImage(choisi);
+      apercuPhoto.replaceChildren(el("img", { src: URL.createObjectURL(new Blob([photo], { type: "image/jpeg" })), alt: "" }));
+      apercuPhoto.classList.remove("jaquette--vide");
+      apercuPhoto.hidden = false;
+      grille?.deselectionner();
+      choix = { photo };
+      boutonEnregistrer.disabled = false;
+    } catch {
+      annoncer("Cette image n'a pas pu être lue.", { erreur: true });
+    }
+  });
+
+  boutonEnregistrer.addEventListener("click", async () => {
+    if (!choix || !pretPourEcrire()) return;
+    boutonEnregistrer.disabled = true;
+    boutonEnregistrer.textContent = "Enregistrement…";
+    try {
+      const octets = choix.photo ?? await telechargerAffiche(choix.chemin);
+      await changerJaquette({ github: etat.github, stockage: etat.stockage, id, octets });
+      await rechargerFilms();
+      annoncer("Jaquette changée.");
+      revenir();
+    } catch (erreur) {
+      boutonEnregistrer.disabled = false;
+      boutonEnregistrer.textContent = "Enregistrer cette jaquette";
+      annoncer(messageErreur(erreur), { erreur: true });
+    }
+  });
+
+  if (film.tmdb && etat.tmdb) {
+    etat.tmdb.affiches(film.tmdb).then((reponse) => {
+      const affiches = affichesProposees(reponse);
+      if (!affiches.length) {
+        zoneAffiches.replaceChildren(el("p", { classe: "aide" }, "Aucune affiche sur TMDB pour ce film."));
+        return;
+      }
+      grille = grilleAffiches(affiches, null, (chemin) => {
+        choix = { chemin };
+        apercuPhoto.hidden = true;
+        boutonEnregistrer.disabled = false;
+      });
+      zoneAffiches.replaceChildren(
+        el("p", { classe: "aide" }, `${affiches.length} affiche${affiches.length > 1 ? "s" : ""} sur TMDB, celle retenue en France en premier.`),
+        grille.element);
+    }).catch((erreur) => {
+      zoneAffiches.replaceChildren(el("p", { classe: "aide" }, messageErreur(erreur)));
+    });
+  } else if (!film.tmdb) {
+    zoneAffiches.replaceChildren(el("p", { classe: "aide" }, "Ce film a été saisi à la main : seule une photo est possible."));
+  } else {
+    zoneAffiches.replaceChildren(el("p", { classe: "aide" }, "Enregistre ta clé TMDB dans les Réglages pour voir les affiches."));
+  }
+
+  ajouterA(page,
+    el("h1", { classe: "film-titre" }, "Changer la jaquette"),
+    el("p", { classe: "film-infos" }, film.titre),
+    el("div", { classe: "jaquette-actuelle" }, jaquette(entree, "jaquette jaquette--apercu"),
+      el("div", {}, el("p", { classe: "aide" }, "Jaquette actuelle"),
+        el("label", { for: "photo-jaquette", classe: "bouton bouton--discret" }, icone("photo"), "Photo du boîtier"), fichier)),
+    apercuPhoto,
+    el("fieldset", { classe: "groupe-filtres" }, el("legend", {}, "Affiches TMDB"), zoneAffiches),
+    boutonEnregistrer);
+  return page;
+}
+
+// ---------------------------------------------------------------------------
+// Écran : importer une liste de films
+// ---------------------------------------------------------------------------
+
+const EXEMPLE_IMPORT = "Pulp Fiction (1994) ; 4K\nLa Grande Vadrouille (1966) ; Blu-ray";
+
+function ecranImport() {
+  const page = el("section", { classe: "page" },
+    el("div", { classe: "barre-film barre-film--fixe" }, boutonRetour()),
+    el("h1", { classe: "film-titre" }, "Importer une liste"));
+  if (!etat.tmdb) {
+    ajouterA(page, el("div", { classe: "carte-info" },
+      el("p", {}, "L'import retrouve les films sur TMDB : enregistre d'abord ta clé TMDB dans les réglages."),
+      el("a", { classe: "bouton bouton--principal", href: "#/reglages" }, "Ouvrir les réglages")));
+    return page;
+  }
+  etat.import ??= { texte: "", lignes: [] };
+  const zone = el("textarea", {
+    classe: "champ import__texte", rows: 10, placeholder: EXEMPLE_IMPORT, "aria-label": "Liste des films",
+    valeur: etat.import.texte,
+  });
+  zone.addEventListener("input", () => { etat.import.texte = zone.value; });
+
+  let statut = "pas-vu";
+  const pastillesStatut = STATUTS.map((s) => el("button", {
+    type: "button", classe: "pastille", "aria-pressed": String(s.valeur === statut),
+    onclick: () => {
+      statut = s.valeur;
+      pastillesStatut.forEach((p, i) => p.setAttribute("aria-pressed", String(STATUTS[i].valeur === statut)));
+    },
+  }, s.libelle));
+
+  const boutonAnalyser = el("button", { type: "button", classe: "bouton bouton--principal bouton--large" }, "Retrouver les films");
+  const liste = el("ol", { classe: "import-liste" });
+  const etatImport = el("p", { classe: "etat-reglage", role: "status", hidden: true });
+  const boutonImporter = el("button", { type: "button", classe: "bouton bouton--principal bouton--large", hidden: true });
+
+  const dejaPresents = () => new Set(etat.entrees.map((e) => e.film.tmdb).filter(Boolean));
+  const aImporter = () => etat.import.lignes.filter((l) => l.choisi >= 0 && l.formats.length && !l.present && l.etat !== "ajoute");
+
+  function majBoutonImporter() {
+    const nombre = aImporter().length;
+    boutonImporter.hidden = !etat.import.lignes.length;
+    boutonImporter.disabled = !nombre;
+    boutonImporter.textContent = nombre ? `Importer ${nombre} film${nombre > 1 ? "s" : ""}` : "Rien à importer";
+  }
+
+  function ligneElement(ligne) {
+    const resultat = ligne.resultats[ligne.choisi];
+    const presents = dejaPresents();
+    ligne.present = Boolean(resultat && presents.has(resultat.id));
+    const etiquette = ligne.etat === "ajoute" ? ["Ajouté", "ok"]
+      : ligne.etat === "erreur" ? [ligne.message, "erreur"]
+        : ligne.present ? ["Déjà dans ta collection", "info"]
+          : !ligne.resultats.length ? ["Introuvable sur TMDB", "erreur"]
+            : ligne.choisi < 0 ? ["Ne sera pas importé", "info"]
+              : !ligne.formats.length ? ["Format manquant", "erreur"] : ["Prêt", "pret"];
+    const choixResultat = ligne.resultats.length ? el("select", {
+      classe: "champ import__choix", "aria-label": `Film trouvé pour « ${ligne.titre} »`,
+      disabled: ligne.etat === "ajoute",
+      onchange: (e) => {
+        ligne.choisi = Number(e.target.value);
+        ligne.element.replaceWith(ligneElement(ligne));
+        majBoutonImporter();
+      },
+    }, ligne.resultats.slice(0, 8).map((r, i) => el("option", { value: String(i), selected: i === ligne.choisi },
+      `${r.title}${r.release_date ? ` (${r.release_date.slice(0, 4)})` : ""}${r.original_title && r.original_title !== r.title ? ` – ${r.original_title}` : ""}`)),
+    el("option", { value: "-1", selected: ligne.choisi < 0 }, "Ne pas importer")) : null;
+    ligne.element = el("li", { classe: "import-ligne" },
+      resultat?.poster_path
+        ? el("img", { classe: "resultat__affiche", src: urlImage(resultat.poster_path, "w92"), alt: "", loading: "lazy" })
+        : el("span", { classe: "resultat__affiche resultat__affiche--vide" }),
+      el("div", { classe: "import-ligne__textes" },
+        el("span", { classe: "import-ligne__source" }, ligne.source),
+        choixResultat,
+        el("span", { classe: "import-ligne__infos" },
+          ligne.formats.map(libelleFormat).join(" + ") || "Format ?",
+          el("span", { classe: `import-ligne__etat import-ligne__etat--${etiquette[1]}` }, etiquette[0]))));
+    return ligne.element;
+  }
+
+  function afficherLignes() {
+    liste.replaceChildren(...etat.import.lignes.map(ligneElement));
+    majBoutonImporter();
+  }
+
+  boutonAnalyser.addEventListener("click", async () => {
+    const lignes = zone.value.split("\n").map((source) => ({ source: source.trim(), ...lireLigneImport(source) }))
+      .filter((l) => l.titre);
+    if (!lignes.length) { afficherEtat(etatImport, "Colle d'abord ta liste, un film par ligne.", "erreur"); return; }
+    boutonAnalyser.disabled = true;
+    etat.import.lignes = [];
+    liste.replaceChildren();
+    let numero = 0;
+    for (const ligne of lignes) {
+      numero++;
+      afficherEtat(etatImport, `Recherche ${numero} sur ${lignes.length} : ${ligne.titre}…`, "attente");
+      try {
+        let resultats = await etat.tmdb.rechercher(ligne.titre, ligne.annee);
+        if (!resultats.length && ligne.annee) resultats = await etat.tmdb.rechercher(ligne.titre);
+        Object.assign(ligne, { resultats, choisi: choisirResultat(resultats, ligne.titre, ligne.annee), etat: null });
+      } catch (erreur) {
+        Object.assign(ligne, { resultats: [], choisi: -1, etat: "erreur", message: messageErreur(erreur) });
+      }
+      etat.import.lignes.push(ligne);
+      liste.append(ligneElement(ligne));
+    }
+    majBoutonImporter();
+    const introuvables = etat.import.lignes.filter((l) => !l.resultats.length).length;
+    afficherEtat(etatImport, `${lignes.length} ligne${lignes.length > 1 ? "s" : ""} analysée${lignes.length > 1 ? "s" : ""}${introuvables ? `, ${introuvables} introuvable${introuvables > 1 ? "s" : ""}` : ""}. Vérifie chaque film (le menu permet d'en choisir un autre), puis importe.`, introuvables ? "info" : "ok");
+    boutonAnalyser.disabled = false;
+  });
+
+  boutonImporter.addEventListener("click", async () => {
+    if (!pretPourEcrire()) return;
+    const liste = aImporter();
+    if (!liste.length) return;
+    boutonImporter.disabled = true;
+    boutonAnalyser.disabled = true;
+    // Garde l'écran allumé pendant l'import, si le téléphone le permet.
+    let verrou = null;
+    try { verrou = await navigator.wakeLock?.request("screen"); } catch { verrou = null; }
+    await synchroniser();
+    const existants = new Set(etat.entrees.map((e) => e.id));
+    let faits = 0;
+    let echecs = 0;
+    for (const ligne of liste) {
+      afficherEtat(etatImport, `Import ${faits + echecs + 1} sur ${liste.length} : ${ligne.titre}… Garde l'application ouverte.`, "attente");
+      try {
+        const details = await etat.tmdb.details(ligne.resultats[ligne.choisi].id);
+        const chemin = afficheParDefaut(details);
+        const octets = chemin ? await telechargerAffiche(chemin) : null;
+        const fiche = ficheDepuisTmdb(details, { formats: ligne.formats, statut, date: dateDuJour(), jaquette: octets ? "jaquette.jpg" : null });
+        const id = identifiant(fiche.titre, fiche.annee, existants);
+        existants.add(id);
+        await ajouter({ github: etat.github, stockage: etat.stockage, film: { id, ...fiche }, jaquette: octets, tmdb: details });
+        ligne.etat = "ajoute";
+        faits++;
+      } catch (erreur) {
+        ligne.etat = "erreur";
+        ligne.message = messageErreur(erreur);
+        echecs++;
+      }
+      ligne.element.replaceWith(ligneElement(ligne));
+    }
+    try { await verrou?.release(); } catch { /* déjà relâché */ }
+    await rechargerFilms();
+    majBoutonImporter();
+    boutonAnalyser.disabled = false;
+    afficherEtat(etatImport, `${faits} film${faits > 1 ? "s" : ""} importé${faits > 1 ? "s" : ""}${echecs ? `, ${echecs} en erreur (relance l'import pour les reprendre)` : ""}.`, echecs ? "erreur" : "ok");
+    if (faits) annoncer(`${faits} film${faits > 1 ? "s" : ""} ajouté${faits > 1 ? "s" : ""} à ta collection.`);
+  });
+
+  ajouterA(page,
+    el("p", { classe: "aide" }, "Un film par ligne : le titre, l'année entre parenthèses (conseillé), puis le format après un point-virgule (4K, Blu-ray ou DVD). La jaquette retenue en France est choisie d'office ; tu pourras la changer depuis la fiche du film."),
+    zone,
+    el("fieldset", { classe: "groupe-filtres" }, el("legend", {}, "Statut pour tous ces films"), el("div", { classe: "pastilles" }, pastillesStatut)),
+    boutonAnalyser, etatImport, liste, boutonImporter);
+  if (etat.import.lignes.length) afficherLignes();
   return page;
 }
 

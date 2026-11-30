@@ -162,10 +162,61 @@ export function affichesProposees(details) {
   const affiches = [...(details.images?.posters ?? [])]
     .sort((a, b) => rang(a.iso_639_1) - rang(b.iso_639_1) || (b.vote_average ?? 0) - (a.vote_average ?? 0))
     .map((a) => ({ chemin: a.file_path, langue: a.iso_639_1 ?? null }));
-  if (details.poster_path && !affiches.some((a) => a.chemin === details.poster_path)) {
-    affiches.unshift({ chemin: details.poster_path, langue: null });
+  // L'affiche que TMDB retient pour la France (poster_path, demandé en français) passe en premier.
+  if (details.poster_path) {
+    const position = affiches.findIndex((a) => a.chemin === details.poster_path);
+    const retenue = position >= 0 ? affiches.splice(position, 1)[0] : { chemin: details.poster_path, langue: "fr" };
+    affiches.unshift(retenue);
   }
   return affiches;
+}
+
+// Jaquette choisie par défaut : l'affiche retenue en France par TMDB, sinon la première proposée.
+export function afficheParDefaut(details) {
+  return details.poster_path ?? affichesProposees(details)[0]?.chemin ?? null;
+}
+
+// Une ligne d'import : « Pulp Fiction (1994) ; 4K », « Le Corniaud ; 1965 ; Blu-ray », « Titanic	1997	4K »…
+// Séparateurs acceptés : point-virgule, tabulation, barre verticale. Renvoie null pour une ligne vide.
+export function lireLigneImport(ligne) {
+  const morceaux = String(ligne).split(/[;\t|]/).map((m) => m.trim()).filter(Boolean);
+  if (!morceaux.length) return null;
+  let titre = morceaux.shift().replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "");
+  let annee = null;
+  const formats = new Set();
+  const lireFormats = (texte) => {
+    const t = normaliser(texte);
+    if (/\b(4k|uhd)\b/.test(t)) formats.add("4k");
+    if (/blu[\s-]?ray|\bbr\b|\bbd\b/.test(t)) formats.add("bluray");
+    if (/\bdvd\b/.test(t)) formats.add("dvd");
+  };
+  const anneeTitre = /\s*\((\d{4})\)\s*$/.exec(titre);
+  if (anneeTitre) {
+    annee = Number(anneeTitre[1]);
+    titre = titre.slice(0, anneeTitre.index).trim();
+  }
+  for (const morceau of morceaux) {
+    if (/^\d{4}$/.test(morceau)) annee = Number(morceau);
+    else lireFormats(morceau);
+  }
+  return { titre, annee, formats: FORMATS.map((f) => f.valeur).filter((v) => formats.has(v)) };
+}
+
+// Meilleur résultat de recherche TMDB pour un titre et une année : même année d'abord, puis titre identique
+// (français ou original), puis l'ordre de TMDB (le plus pertinent). Renvoie l'indice, ou -1 s'il n'y a rien.
+export function choisirResultat(resultats, titre, annee = null) {
+  if (!resultats.length) return -1;
+  const cible = normaliser(titre).replace(/[^a-z0-9]+/g, " ").trim();
+  const propre = (t) => normaliser(t ?? "").replace(/[^a-z0-9]+/g, " ").trim();
+  const score = (r, i) => {
+    const anneeResultat = Number((r.release_date ?? "").slice(0, 4)) || null;
+    const memeAnnee = annee && anneeResultat === annee ? 0 : annee && anneeResultat && Math.abs(anneeResultat - annee) === 1 ? 1 : 2;
+    const memeTitre = [r.title, r.original_title].some((t) => propre(t) === cible) ? 0 : 1;
+    return memeAnnee * 1000 + memeTitre * 100 + i;
+  };
+  let meilleur = 0;
+  resultats.forEach((r, i) => { if (score(r, i) < score(resultats[meilleur], meilleur)) meilleur = i; });
+  return meilleur;
 }
 
 // Texte dans lequel la recherche cherche : titres, réalisateurs, acteurs, genres, saga.

@@ -2,9 +2,9 @@
 // Ouvrir tests/test-films.html avec le serveur local.
 
 import {
-  affichesProposees, classer, completerFiche, libelleClassification, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
+  afficheParDefaut, affichesProposees, choisirResultat, classer, completerFiche, lireLigneImport, libelleClassification, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
 } from "../js/films.js";
-import { ajouter, completerDepuisTmdb, modifier, recevoir, supprimer } from "../js/synchro.js";
+import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "../js/synchro.js";
 
 function egal(obtenu, attendu) {
   const a = JSON.stringify(obtenu);
@@ -157,6 +157,37 @@ const tests = {
       ["/defaut.jpg", "/fr-top.jpg", "/fr-moyen.jpg", "/sans-texte.jpg", "/en.jpg", "/de.jpg"]);
   },
 
+  "Affiche par défaut : celle retenue en France par TMDB, en tête de liste"() {
+    egal(afficheParDefaut(DETAILS_TMDB), "/defaut.jpg");
+    const details = { poster_path: "/en.jpg", images: DETAILS_TMDB.images };
+    egal(affichesProposees(details).map((a) => a.chemin)[0], "/en.jpg");
+    egal(affichesProposees(details).length, 5);
+    egal(afficheParDefaut({ images: DETAILS_TMDB.images }), "/fr-top.jpg");
+    egal(afficheParDefaut({}), null);
+  },
+
+  "Import : lecture d'une ligne (titre, année, formats)"() {
+    egal(lireLigneImport("Pulp Fiction (1994) ; 4K"), { titre: "Pulp Fiction", annee: 1994, formats: ["4k"] });
+    egal(lireLigneImport("12. Le Corniaud\t1965\tBlu-ray"), { titre: "Le Corniaud", annee: 1965, formats: ["bluray"] });
+    egal(lireLigneImport("- Titanic | DVD + 4K UHD"), { titre: "Titanic", annee: null, formats: ["dvd", "4k"] });
+    egal(lireLigneImport("Harry Potter et les Reliques de la Mort : 1re partie (2010) ; 4K").titre,
+      "Harry Potter et les Reliques de la Mort : 1re partie");
+    egal(lireLigneImport("La Chèvre (1981)"), { titre: "La Chèvre", annee: 1981, formats: [] });
+    egal(lireLigneImport("   "), null);
+  },
+
+  "Import : choix du bon résultat TMDB (année, puis titre identique)"() {
+    const resultats = [
+      { title: "Le Roi lion", release_date: "2019-07-12" },
+      { title: "Le Roi lion", release_date: "1994-06-15" },
+      { title: "Le Roi lion 2", release_date: "1998-10-24" },
+    ];
+    egal(choisirResultat(resultats, "Le Roi lion", 1994), 1);
+    egal(choisirResultat(resultats, "Le Roi lion"), 0);
+    egal(choisirResultat([{ title: "Dracula", release_date: "1993-01-13" }, { title: "Dracula 2000", release_date: "1992-01-01" }], "Dracula", 1992), 1);
+    egal(choisirResultat([], "X", 2000), -1);
+  },
+
   "Recherche : titre, réalisateur, acteur, sans accents, début de mot"() {
     const films = [
       film("a", { titre: "Amélie", realisateurs: ["Jean-Pierre Jeunet"], acteurs: [{ nom: "Audrey Tautou" }] }),
@@ -255,6 +286,22 @@ const tests = {
     egal((await stockage.lireFilm("a")).aTmdb, true);
     await recevoir({ github, stockage, forcer: true });
     egal((await stockage.lireFilm("a")).aTmdb, true);
+  },
+
+  async "Changer la jaquette : nouvelle image, fiche mise à jour si elle n'en avait pas"() {
+    const { github, stockage, depot } = fauxEnvironnement({
+      "films/a/film.json": ficheEnJson(film("a", { critique: "garde" })),
+    });
+    await recevoir({ github, stockage });
+    await changerJaquette({ github, stockage, id: "a", octets: new Uint8Array([9]) });
+    egal(depot.existe("films/a/jaquette.jpg"), true);
+    egal([JSON.parse(depot.lire("films/a/film.json")).jaquette, JSON.parse(depot.lire("films/a/film.json")).critique], ["jaquette.jpg", "garde"]);
+    const entree = await stockage.lireFilm("a");
+    egal(Boolean(entree.jaquetteSha), true);
+    const avant = depot.lire("films/a/film.json");
+    await changerJaquette({ github, stockage, id: "a", octets: new Uint8Array([7]) });
+    egal(depot.lire("films/a/film.json"), avant);
+    egal(depot.lire("films/a/jaquette.jpg")[0], 7);
   },
 
   async "Synchro : un film supprimé sur GitHub disparaît du téléphone, une fiche illisible est signalée"() {
