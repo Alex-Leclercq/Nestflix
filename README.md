@@ -12,7 +12,8 @@
 - **Au hasard :** tire un film parmi ceux affichés.
 - **Incontournables :** un onglet avec mes films préférés, ceux que je peux lancer n'importe quand.
 - **Jaquette en grand :** sur la fiche, un appui sur la jaquette l'ouvre en plein écran : zoom à deux doigts (jusqu'à ×5), double appui pour zoomer ou revenir, glisser pour se déplacer, molette sur ordinateur ; fermeture par ✕, Échap ou le geste retour du téléphone.
-- **Fiche d'un film :** jaquette, titre, année, durée, formats, genres, synopsis, réalisateur, acteurs principaux et saga. Un nom ouvre la collection filtrée sur ce nom.
+- **Fiche d'un film :** jaquette, titre français, titre en VO et titre anglais (quand ils diffèrent), année, durée, pays, formats, classification (« -12 »…), genres, slogan, synopsis, réalisateur, acteurs principaux et saga.
+- **Bande-annonce :** un bouton l'ouvre sur YouTube (en français quand elle existe). Un nom ouvre la collection filtrée sur ce nom.
 - **Mon statut :** *Pas encore vu*, *Vu* (pas envie de le revoir de sitôt), *À revoir* (bon à revoir de temps en temps) ou *Incontournable*.
 - **Ma critique :** un texte libre, enregistré sur la fiche.
 - **Ajouter un film :** je tape quelques lettres du titre, je choisis le bon film, puis la jaquette qui ressemble le plus à mon boîtier (affiches françaises en premier), le format et le statut. Tout est recopié dans mon dépôt.

@@ -63,7 +63,55 @@ export function dateDuJour(date = new Date()) {
 
 const texteOuNull = (valeur) => (typeof valeur === "string" && valeur.trim() ? valeur.trim() : null);
 
-// Fiche à partir de la réponse TMDB « /movie/{id}?append_to_response=credits ».
+// Noms des pays en français (« FR » → « France »).
+const nomsPays = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["fr"], { type: "region" }) : null;
+const nomPays = (code, nomAnglais) => {
+  try { return nomsPays?.of(code) ?? nomAnglais ?? code; } catch { return nomAnglais ?? code; }
+};
+
+// Titre anglais : la traduction anglaise de TMDB (américaine de préférence), sinon le titre original
+// d'un film tourné en anglais.
+function titreAnglaisTmdb(details) {
+  const anglaises = (details.translations?.translations ?? []).filter((t) => t.iso_639_1 === "en" && texteOuNull(t.data?.title));
+  const choisie = anglaises.find((t) => t.iso_3166_1 === "US") ?? anglaises.find((t) => t.iso_3166_1 === "GB") ?? anglaises[0];
+  if (choisie) return choisie.data.title.trim();
+  return details.original_language === "en" ? texteOuNull(details.original_title) : null;
+}
+
+// Classification française (« U », « 12 », « 16 »…), d'après les dates de sortie en France.
+function classificationTmdb(details) {
+  const france = (details.release_dates?.results ?? []).find((r) => r.iso_3166_1 === "FR");
+  const sorties = [...(france?.release_dates ?? [])].sort((a, b) => (a.type ?? 9) - (b.type ?? 9));
+  return texteOuNull(sorties.map((r) => r.certification).find((c) => texteOuNull(c)));
+}
+
+// Bande-annonce : une vidéo YouTube de TMDB, en français de préférence, officielle de préférence.
+export function bandeAnnonceTmdb(details) {
+  const videos = (details.videos?.results ?? []).filter((v) => v.site === "YouTube" && /^[\w-]{6,20}$/.test(v.key ?? ""));
+  const score = (v) => (v.iso_639_1 === "fr" ? 0 : v.iso_639_1 === "en" ? 2 : 4)
+    + (v.type === "Trailer" ? 0 : v.type === "Teaser" ? 1 : 3) * 10 + (v.official ? 0 : 1);
+  const meilleure = [...videos].sort((a, b) => score(a) - score(b))[0];
+  return meilleure ? `https://www.youtube.com/watch?v=${meilleure.key}` : null;
+}
+
+// Seules les adresses YouTube de bande-annonce sont acceptées pour être ouvertes.
+export const lienBandeAnnonceValide = (adresse) => /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{6,20}$/.test(adresse ?? "");
+
+// « 12 » → « Interdit aux moins de 12 ans », « U » → « Tous publics ».
+export function libelleClassification(code) {
+  if (!code) return "";
+  if (/^(u|tp|tous publics?)$/i.test(code)) return "Tous publics";
+  const age = /(\d{1,2})/.exec(code);
+  return age ? `Interdit aux moins de ${age[1]} ans` : code;
+}
+export function pastilleClassification(code) {
+  if (!code) return "";
+  if (/^(u|tp|tous publics?)$/i.test(code)) return "TP";
+  const age = /(\d{1,2})/.exec(code);
+  return age ? `-${age[1]}` : code;
+}
+
+// Fiche à partir de la réponse TMDB « /movie/{id}?append_to_response=credits,images,videos,release_dates,translations ».
 // Tout ce qui vient de TMDB est recopié : la collection n'en dépend plus ensuite.
 export function ficheDepuisTmdb(details, { formats = [], statut = "pas-vu", date = dateDuJour(), jaquette = null } = {}) {
   const titre = texteOuNull(details.title) ?? texteOuNull(details.original_title) ?? "Sans titre";
@@ -78,13 +126,18 @@ export function ficheDepuisTmdb(details, { formats = [], statut = "pas-vu", date
   return {
     titre,
     titreOriginal: original && original !== titre ? original : null,
+    titreAnglais: titreAnglaisTmdb(details),
     annee,
+    pays: (details.production_countries ?? []).map((p) => nomPays(p.iso_3166_1, p.name)),
+    classification: classificationTmdb(details),
     duree: details.runtime > 0 ? details.runtime : null,
     realisateurs,
     acteurs,
     genres: (details.genres ?? []).map((g) => g.name),
     saga: texteOuNull(details.belongs_to_collection?.name),
+    slogan: texteOuNull(details.tagline),
     synopsis: texteOuNull(details.overview),
+    bandeAnnonce: bandeAnnonceTmdb(details),
     formats,
     statut,
     critique: "",
@@ -110,7 +163,7 @@ export function affichesProposees(details) {
 // Texte dans lequel la recherche cherche : titres, réalisateurs, acteurs, genres, saga.
 function texteCherchable(film) {
   return normaliser([
-    film.titre, film.titreOriginal, film.saga, film.annee,
+    film.titre, film.titreOriginal, film.titreAnglais, film.saga, film.annee, ...(film.pays ?? []),
     ...(film.realisateurs ?? []), ...(film.acteurs ?? []).map((a) => a.nom), ...(film.genres ?? []),
   ].filter(Boolean).join(" "));
 }
@@ -203,13 +256,18 @@ export function ficheManuelle(champs, { date = dateDuJour() } = {}) {
   return {
     titre: texteOuNull(champs.titre) ?? "Sans titre",
     titreOriginal: texteOuNull(champs.titreOriginal),
+    titreAnglais: null,
     annee: nombre(champs.annee),
+    pays: [],
+    classification: null,
     duree: nombre(champs.duree),
     realisateurs: liste(champs.realisateurs),
     acteurs,
     genres: liste(champs.genres),
     saga: texteOuNull(champs.saga),
+    slogan: null,
     synopsis: texteOuNull(champs.synopsis),
+    bandeAnnonce: null,
     formats: champs.formats ?? [],
     statut: champs.statut ?? "pas-vu",
     critique: "",
@@ -220,12 +278,12 @@ export function ficheManuelle(champs, { date = dateDuJour() } = {}) {
 }
 
 // Ordre des champs dans film.json, pour des fichiers toujours rangés de la même façon.
-const ORDRE_CHAMPS = ["id", "titre", "titreOriginal", "annee", "duree", "realisateurs", "acteurs", "genres", "saga",
-  "synopsis", "formats", "statut", "critique", "dateAjout", "tmdb", "jaquette"];
+const ORDRE_CHAMPS = ["id", "titre", "titreOriginal", "titreAnglais", "annee", "duree", "pays", "classification",
+  "realisateurs", "acteurs", "genres", "saga", "slogan", "synopsis", "bandeAnnonce", "formats", "statut", "critique", "dateAjout", "tmdb", "jaquette"];
 
 export function ficheEnJson(film) {
   const rangee = {};
-  for (const cle of ORDRE_CHAMPS) rangee[cle] = film[cle] ?? (["realisateurs", "acteurs", "genres", "formats"].includes(cle) ? [] : cle === "critique" ? "" : null);
+  for (const cle of ORDRE_CHAMPS) rangee[cle] = film[cle] ?? (["pays", "realisateurs", "acteurs", "genres", "formats"].includes(cle) ? [] : cle === "critique" ? "" : null);
   for (const [cle, valeur] of Object.entries(film)) if (!(cle in rangee)) rangee[cle] = valeur;
   return JSON.stringify(rangee, null, 2) + "\n";
 }
