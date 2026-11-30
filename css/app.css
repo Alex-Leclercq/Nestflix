@@ -634,3 +634,56 @@ body.plein-ecran .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
 .etat-reglage--erreur { background: #4a2330; border-color: #8a3a4c; color: #ffc4cc; }
 .etat-reglage--attente { color: var(--miel); }
 .etat-reglage--info { color: var(--texte-doux); font-weight: 400; }
+
+/* ---------- Jaquette en grand ---------- */
+
+/* Sur la fiche, la jaquette est un bouton qui l'ouvre en grand. */
+.film-haut__agrandir {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: zoom-in;
+}
+
+/* Visionneuse plein écran, sur le fond de l'appli. Zoom à deux doigts, double appui, molette. */
+.visionneuse {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: calc(72px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  background: var(--fond);
+  touch-action: none;
+  user-select: none;
+}
+.visionneuse__image {
+  max-width: 100%;
+  max-height: calc(100dvh - 96px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  border-radius: 12px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  transform-origin: center;
+  transition: transform 0.15s ease-out;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+/* Pendant un geste, l'image suit le doigt sans retard. */
+.visionneuse__image--geste { transition: none; }
+.visionneuse__fermer {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top));
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--bordure);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--texte);
+}
+.visionneuse-ouverte { overflow: hidden; }
