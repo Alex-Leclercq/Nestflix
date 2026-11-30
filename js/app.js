@@ -10,10 +10,11 @@ import {
 } from "./films.js";
 import { ErreurGitHub, creerClientGitHub } from "./github.js";
 import { ouvrirStockage } from "./stockage.js";
+import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.2";
+const VERSION = "0.4.3";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -240,6 +241,90 @@ function jaquette(entree, classe = "jaquette") {
 
 let routeAffichee = null;
 
+// Historique de l'application : les adresses des écrans, de la collection (pile[0]) à l'écran affiché.
+// Chaque entrée de l'historique du navigateur porte son niveau dans la pile (history.state.niveau).
+let pile = [RACINE];
+let attenteRetour = null;
+
+// Recule de n écrans dans l'historique du navigateur et attend qu'il ait fini.
+function reculer(n) {
+  return new Promise((resoudre) => {
+    attenteRetour = resoudre;
+    history.go(-n);
+  });
+}
+
+// Va à un écran : l'historique est remis en forme pour que le retour suive toujours le même chemin
+// (fiche → liste → fermeture), quels que soient les écrans visités entre-temps.
+async function naviguer(cible) {
+  const chaine = chaineNavigation(pile, cible);
+  let commun = 0;
+  while (commun < pile.length && commun < chaine.length && pile[commun] === chaine[commun]) commun++;
+  if (commun < pile.length) {
+    await reculer(pile.length - commun);
+    pile = pile.slice(0, commun);
+  }
+  for (let niveau = commun; niveau < chaine.length; niveau++) {
+    history.pushState({ niveau }, "", chaine[niveau]);
+    pile.push(chaine[niveau]);
+  }
+  await afficher();
+}
+
+// Retour du téléphone (ou du navigateur).
+window.addEventListener("popstate", (evenement) => {
+  if (attenteRetour) {
+    const resoudre = attenteRetour;
+    attenteRetour = null;
+    resoudre();
+    return;
+  }
+  const adresse = normaliserAdresse(location.hash);
+  const niveau = evenement.state?.niveau;
+  if (niveau == null) {
+    // Entrée d'avant l'application : on repart de la collection.
+    history.replaceState({ niveau: 0 }, "", RACINE);
+    pile = [RACINE];
+  } else {
+    pile = pile.slice(0, niveau + 1);
+    while (pile.length < niveau + 1) pile.push(adresse);
+    pile[niveau] = adresse;
+  }
+  // Fermeture de la visionneuse : même écran, rien à redessiner.
+  if (evenement.state?.visionneuse || normaliserAdresse(location.hash) === routeAffichee) return;
+  afficher();
+});
+
+// Adresse changée à la main : nouvel écran au-dessus de la pile.
+window.addEventListener("hashchange", () => {
+  const adresse = normaliserAdresse(location.hash);
+  if (attenteRetour || adresse === pile[pile.length - 1]) return;
+  history.replaceState({ niveau: pile.length }, "", adresse);
+  pile.push(adresse);
+  afficher();
+});
+
+// Les liens internes (« #/… ») passent par naviguer().
+document.addEventListener("click", (evenement) => {
+  const lien = evenement.target.closest?.('a[href^="#/"]');
+  if (!lien || evenement.defaultPrevented || evenement.button !== 0
+    || evenement.metaKey || evenement.ctrlKey || evenement.shiftKey || evenement.altKey) return;
+  evenement.preventDefault();
+  naviguer(lien.getAttribute("href"));
+});
+
+// Au démarrage : la collection est toujours la première entrée ; une adresse profonde (fiche…) est
+// reconstruite par-dessus, pour que le retour mène à la liste.
+function initialiserHistorique() {
+  const depart = normaliserAdresse(location.hash);
+  history.replaceState({ niveau: 0 }, "", RACINE);
+  pile = [RACINE];
+  for (const adresse of chaineNavigation(pile, depart).slice(1)) {
+    history.pushState({ niveau: pile.length }, "", adresse);
+    pile.push(adresse);
+  }
+}
+
 function routeActuelle() {
   const morceaux = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
   return { nom: morceaux[0] || "collection", parametre: morceaux[1] ?? null };
@@ -248,7 +333,7 @@ function routeActuelle() {
 async function afficher() {
   if (routeAffichee) etat.defilement.set(routeAffichee, window.scrollY);
   const route = routeActuelle();
-  routeAffichee = location.hash || "#/";
+  routeAffichee = normaliserAdresse(location.hash);
   document.querySelectorAll(".navigation a").forEach((lien) => {
     const actif = lien.dataset.route === route.nom || (route.nom === "collection" && lien.dataset.route === "collection");
     if (actif) lien.setAttribute("aria-current", "page"); else lien.removeAttribute("aria-current");
@@ -287,12 +372,10 @@ function rafraichirSiListe() {
   }
 }
 
-// Retour à l'écran précédent de l'application, ou à la collection.
-let profondeur = 0;
-window.addEventListener("hashchange", () => { profondeur++; });
+// Retour à l'écran précédent de l'application (une fiche revient à sa liste), ou à la collection.
 function revenir() {
-  if (profondeur > 0 && history.length > 1) history.back();
-  else location.hash = "#/";
+  if (pile.length > 1) history.back();
+  else naviguer(RACINE);
 }
 
 // ---------------------------------------------------------------------------
@@ -431,7 +514,7 @@ function ecranCollection({ incontournables = false } = {}) {
   boutonHasard.addEventListener("click", () => {
     if (!derniereListe.length) return;
     const film = derniereListe[Math.floor(Math.random() * derniereListe.length)];
-    location.hash = lienFilm(film.id);
+    naviguer(lienFilm(film.id));
   });
   // Faire défiler la liste ferme le clavier.
   window.addEventListener("scroll", () => { if (document.activeElement === champ) champ.blur(); }, { passive: true, once: true });
@@ -614,7 +697,7 @@ function lienRecherche(texte, classe = "lien-nom") {
       Object.assign(etat.filtres, { texte, dureeMax: DUREE_SANS_LIMITE, genre: null });
       etat.filtres.statuts.clear(); etat.filtres.formats.clear();
       etat.defilement.set("#/", 0);
-      location.hash = "#/";
+      naviguer(RACINE);
     },
   }, texte);
 }
@@ -880,7 +963,7 @@ function ecranAjoutTmdb(idTmdb) {
     el("div", { classe: "barre-film barre-film--fixe" }, boutonRetour()),
     el("p", { classe: "vide" }, "Chargement de la fiche…"));
   if (!etat.tmdb) {
-    location.hash = "#/ajouter";
+    setTimeout(() => naviguer("#/ajouter"));
     return page;
   }
   (async () => {
@@ -922,7 +1005,7 @@ function ecranAjoutTmdb(idTmdb) {
         await rechargerFilms();
         etat.recherche = { texte: "", resultats: [] };
         annoncer(`« ${film.titre} » ajouté à ta collection.`);
-        location.replace(lienFilm(id));
+        naviguer(lienFilm(id));
       } catch (erreur) {
         boutonAjouter.disabled = false;
         boutonAjouter.textContent = "Ajouter à ma collection";
@@ -1325,7 +1408,7 @@ function ecranSaisieManuelle() {
       await ajouter({ github: etat.github, stockage: etat.stockage, film, jaquette: photo });
       await rechargerFilms();
       annoncer(`« ${film.titre} » ajouté à ta collection.`);
-      location.replace(lienFilm(id));
+      naviguer(lienFilm(id));
     } catch (erreur) {
       boutonAjouter.disabled = false;
       boutonAjouter.textContent = "Ajouter à ma collection";
@@ -1558,7 +1641,7 @@ async function demarrer() {
   await chargerReglages();
   await rechargerFilms();
   navigator.storage?.persist?.().catch(() => {});
-  window.addEventListener("hashchange", afficher);
+  initialiserHistorique();
   window.addEventListener("online", () => { majBadges(); synchroniser(); });
   window.addEventListener("offline", majBadges);
   document.addEventListener("visibilitychange", () => {
