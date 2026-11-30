@@ -242,6 +242,25 @@ const tests = {
     egal(filtrer(films, { genre: "Comédie" }).map((f) => f.id), ["b", "c"]);
   },
 
+  "Classement par titre : une saga à la suite, par ordre de sortie, au nom de la saga"() {
+    const hp = "Harry Potter - Saga";
+    const films = [
+      film("h7", { titre: "Harry Potter et les Reliques de la Mort - 1ère partie", annee: 2010, saga: hp }),
+      film("h1", { titre: "Harry Potter à l'école des sorciers", annee: 2001, saga: hp }),
+      film("h3", { titre: "Harry Potter et le Prisonnier d'Azkaban", annee: 2004, saga: hp }),
+      film("h2", { titre: "Harry Potter et la Chambre des secrets", annee: 2002, saga: hp }),
+      film("g", { titre: "Gladiator", annee: 2000 }),
+      film("sw4", { titre: "La Guerre des étoiles", annee: 1977, saga: "Star Wars - Saga" }),
+      film("sw1", { titre: "Star Wars, épisode I - La Menace fantôme", annee: 1999, saga: "Star Wars - Saga" }),
+      film("sw5", { titre: "L'Empire contre-attaque", annee: 1980, saga: "Star Wars - Saga" }),
+      film("p", { titre: "Piège de cristal", annee: 1988, saga: "Die Hard - Saga" }),
+      film("t", { titre: "Titanic", annee: 1997 }),
+      film("d", { titre: "Les 101 Dalmatiens", annee: 1961, saga: "Les 101 Dalmatiens (Animation) - Saga" }),
+    ];
+    egal(classer(films, "titre")[0].films.map((f) => f.id),
+      ["g", "h1", "h2", "h3", "h7", "d", "p", "sw4", "sw5", "sw1", "t"]);
+  },
+
   "Classement : titre, durée, réalisateur (un film peut être dans deux sections), statut"() {
     const films = [
       film("b", { titre: "Brazil", duree: 132, realisateurs: ["Terry Gilliam"], statut: "vu" }),

@@ -261,12 +261,27 @@ export function filtrer(films, { texte = "", dureeMax = null, statuts = new Set(
     && (!genre || (film.genres ?? []).includes(genre)));
 }
 
-const comparerTitres = (a, b) => a.titre.localeCompare(b.titre, "fr", { sensitivity: "base", numeric: true });
+const comparerTextes = (a, b) => a.localeCompare(b, "fr", { sensitivity: "base", numeric: true });
+const comparerTitres = (a, b) => comparerTextes(a.titre, b.titre);
+
+// Nom d'une saga sans « - Saga » ni « (Animation) » : « Harry Potter - Saga » → « Harry Potter ».
+export const nomSaga = (saga) => String(saga ?? "").replace(/\s*-\s*saga\s*$/i, "").replace(/\s*\([^)]*\)\s*$/, "").trim();
+
+// Tri par titre, les films d'une même saga à la suite, par ordre de sortie, rangés au nom de la saga
+// (« Harry Potter », « Star Wars »…). Une saga dont un seul film est dans la liste reste à son titre.
+export function trierParTitre(films) {
+  const parSaga = new Map();
+  for (const film of films) if (film.saga) parSaga.set(film.saga, (parSaga.get(film.saga) ?? 0) + 1);
+  const cle = (film) => (film.saga && parSaga.get(film.saga) > 1 ? nomSaga(film.saga) || film.titre : film.titre);
+  return [...films].sort((a, b) => comparerTextes(cle(a), cle(b))
+    || (a.saga === b.saga && parSaga.get(a.saga) > 1 ? (a.annee ?? 9999) - (b.annee ?? 9999) : 0)
+    || comparerTitres(a, b));
+}
 
 // Range les films en sections : [{ titre, films }]. Un seul groupe sans titre pour les tris simples.
 // Par réalisateur ou par genre, un film peut apparaître dans plusieurs sections.
 export function classer(films, critere = "titre") {
-  const parTitre = [...films].sort(comparerTitres);
+  const parTitre = trierParTitre(films);
   const tri = (cle, sens = 1, sansValeurALaFin = true) => [...parTitre].sort((a, b) => {
     const va = cle(a);
     const vb = cle(b);
