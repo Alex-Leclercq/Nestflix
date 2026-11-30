@@ -47,10 +47,22 @@ export function creerClientTmdb({ cle, fetch: appeler = (...a) => fetch(...a) })
       return true;
     },
 
-    // Films dont le titre correspond, en français.
-    async rechercher(texte) {
-      const resultat = await requete("/search/movie", { query: texte, language: "fr-FR", include_adult: "false" });
+    // Films dont le titre correspond, en français. annee : année de sortie, pour affiner (facultative).
+    async rechercher(texte, annee = null) {
+      const parametres = { query: texte, language: "fr-FR", include_adult: "false" };
+      if (annee) parametres.primary_release_year = String(annee);
+      const resultat = await requete("/search/movie", parametres);
       return resultat.results ?? [];
+    },
+
+    // Toutes les affiches d'un film (toutes langues), et celle retenue en France.
+    async affiches(id) {
+      const numero = encodeURIComponent(id);
+      const [fiche, images] = await Promise.all([
+        requete(`/movie/${numero}`, { language: "fr-FR" }),
+        requete(`/movie/${numero}/images`),
+      ]);
+      return { poster_path: fiche.poster_path ?? null, images };
     },
 
     // Fiche complète, avec tout ce que TMDB sait du film : détails, générique complet, vidéos,

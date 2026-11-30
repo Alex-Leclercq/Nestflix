@@ -127,3 +127,23 @@ export async function supprimer({ github, stockage, id }) {
   if (fichiers.length) await github.ecrireFichiers(fichiers, `Suppression : ${local?.film.titre ?? id}`);
   await stockage.supprimerFilm(id);
 }
+
+// Remplace la jaquette d'un film (affiche TMDB ou photo du boîtier). Part de la version de GitHub de la fiche.
+export async function changerJaquette({ github, stockage, id, octets }) {
+  const local = await stockage.lireFilm(id);
+  if (!local) throw new Error("Film introuvable sur le téléphone.");
+  const distant = await github.lireFichier(cheminFiche(id));
+  if (!distant) throw new Error("Ce film a été supprimé depuis un autre appareil.");
+  const film = { ...JSON.parse(distant.texte), id };
+  const nom = "jaquette.jpg";
+  const cheminJaquette = `${cheminDossier(id)}/${nom}`;
+  const fichiers = [{ chemin: cheminJaquette, contenu: octets }];
+  const nouveau = { ...film, jaquette: nom };
+  if (film.jaquette !== nom) fichiers.push({ chemin: cheminFiche(id), contenu: ficheEnJson(nouveau) });
+  const { empreintes } = await github.ecrireFichiers(fichiers, `Jaquette : ${film.titre}`);
+  const jaquetteSha = empreintes[cheminJaquette];
+  await stockage.ecrireJaquette(jaquetteSha, octets);
+  const entree = { ...local, film: nouveau, sha: empreintes[cheminFiche(id)] ?? distant.sha, jaquetteSha };
+  await stockage.ecrireFilm(entree);
+  return entree;
+}

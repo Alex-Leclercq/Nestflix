@@ -17,6 +17,8 @@
 - **Ma critique :** un texte libre, enregistré sur la fiche.
 - **Ajouter un film :** je tape quelques lettres du titre, je choisis le bon film, puis la jaquette qui ressemble le plus à mon boîtier parmi toutes les affiches de TMDB (françaises en premier, la langue indiquée sur chacune), le format et le statut. Tout est recopié dans mon dépôt, avec la réponse complète de TMDB (`tmdb.json`) : une information qu'on voudra afficher plus tard sera déjà là.
 - **Compléter les fiches :** Réglages → Fiches des films ajoute aux films enregistrés avant une nouvelle version les informations qui leur manquent, sans toucher au statut, à la critique, aux formats ni à la jaquette.
+- **Importer une liste :** depuis l'écran d'ajout, je colle une liste (un film par ligne : « Titre (année) ; 4K »). L'application retrouve chaque film sur TMDB, me laisse vérifier ou corriger chaque correspondance, puis ajoute tout d'un coup, avec la jaquette retenue en France.
+- **Changer la jaquette :** depuis la fiche d'un film, je choisis une autre affiche parmi toutes celles de TMDB, ou je prends mon boîtier en photo.
 - **Saisie à la main :** pour un film introuvable sur TMDB, avec une photo de la jaquette prise avec le téléphone.
 - **Retirer un film :** depuis sa fiche, après confirmation.
 
