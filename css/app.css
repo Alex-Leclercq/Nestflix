@@ -613,3 +613,24 @@ body.plein-ecran .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Messages d'état des réglages ---------- */
+
+.etat-reglage {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--bordure);
+  background: var(--surface);
+  font-weight: 600;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+.etat-reglage .icone { width: 20px; height: 20px; margin-top: 1px; stroke-width: 2.4; }
+.etat-reglage--ok { background: #183a2f; border-color: #2f7a5c; color: #9be3c0; }
+.etat-reglage--erreur { background: #4a2330; border-color: #8a3a4c; color: #ffc4cc; }
+.etat-reglage--attente { color: var(--miel); }
+.etat-reglage--info { color: var(--texte-doux); font-weight: 400; }

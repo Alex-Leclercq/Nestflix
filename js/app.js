@@ -11,7 +11,7 @@ import { ouvrirStockage } from "./stockage.js";
 import { ajouter, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -875,6 +875,15 @@ function ecranSaisieManuelle() {
 // Écran : réglages
 // ---------------------------------------------------------------------------
 
+// Message d'état sous un réglage : bien visible, avec une icône et une couleur selon le résultat.
+// type : "ok", "erreur", "attente" ou "info".
+function afficherEtat(zone, texte, type = "info") {
+  const nomsIcones = { ok: "coche", erreur: "croix", attente: "horloge", info: null };
+  zone.className = `etat-reglage etat-reglage--${type}`;
+  zone.replaceChildren(nomsIcones[type] ? icone(nomsIcones[type]) : "", el("span", {}, texte));
+  zone.hidden = false;
+}
+
 function ecranReglages() {
   const page = el("section", { classe: "page" }, enteteSimple("Réglages"));
 
@@ -884,14 +893,14 @@ function ecranReglages() {
   const champJeton = el("input", {
     classe: "champ", id: "jeton-github", type: "password", autocomplete: "off", placeholder: "github_pat_…",
   });
-  const etatGitHub = el("p", { classe: "aide" });
+  const etatGitHub = el("p", { classe: "etat-reglage", role: "status", hidden: true });
   (async () => {
     const depot = (await etat.stockage.lireMeta("depot")) ?? DEPOT_PAR_DEFAUT;
     champProprietaire.value = depot.proprietaire;
     champDepot.value = depot.nom;
     if (await etat.stockage.lireMeta("jetonGitHub")) {
       champJeton.placeholder = "Jeton enregistré (laisser vide pour le garder)";
-      etatGitHub.textContent = `Connecté à ${depot.proprietaire}/${depot.nom}.`;
+      afficherEtat(etatGitHub, `Connecté à ${depot.proprietaire}/${depot.nom}.`, "ok");
     }
   })();
   const boutonGitHub = el("button", { type: "button", classe: "bouton bouton--principal" }, "Enregistrer et tester");
@@ -899,11 +908,11 @@ function ecranReglages() {
     const depot = { proprietaire: champProprietaire.value.trim(), nom: champDepot.value.trim() };
     const jeton = champJeton.value.trim() || await etat.stockage.lireMeta("jetonGitHub");
     if (!depot.proprietaire || !depot.nom || !jeton) {
-      etatGitHub.textContent = "Il faut le propriétaire, le nom du dépôt et le jeton.";
+      afficherEtat(etatGitHub, "Il faut le propriétaire, le nom du dépôt et le jeton.", "erreur");
       return;
     }
     boutonGitHub.disabled = true;
-    etatGitHub.textContent = "Vérification…";
+    afficherEtat(etatGitHub, "Vérification…", "attente");
     try {
       const client = creerClientGitHub({ proprietaire: depot.proprietaire, depot: depot.nom, jeton });
       const infos = await client.verifier();
@@ -919,10 +928,10 @@ function ecranReglages() {
       await chargerReglages();
       champJeton.value = "";
       champJeton.placeholder = "Jeton enregistré (laisser vide pour le garder)";
-      etatGitHub.textContent = `Connecté à ${infos.nomComplet}${infos.prive ? " (privé)" : " — attention, ce dépôt est public !"}.`;
+      afficherEtat(etatGitHub, `Connecté à ${infos.nomComplet}${infos.prive ? " (privé)" : " — attention, ce dépôt est public !"}.`, "ok");
       await synchroniser({ forcer: true, silencieux: false });
     } catch (erreur) {
-      etatGitHub.textContent = erreur instanceof ErreurGitHub ? erreur.message : messageErreur(erreur);
+      afficherEtat(etatGitHub, erreur instanceof ErreurGitHub ? erreur.message : messageErreur(erreur), "erreur");
     } finally {
       boutonGitHub.disabled = false;
     }
@@ -933,51 +942,51 @@ function ecranReglages() {
     await etat.stockage.supprimerMeta("jetonGitHub");
     await chargerReglages();
     champJeton.placeholder = "github_pat_…";
-    etatGitHub.textContent = "Jeton oublié.";
+    afficherEtat(etatGitHub, "Jeton oublié.", "info");
   });
 
   // Clé TMDB.
   const champTmdb = el("input", { classe: "champ", id: "cle-tmdb", type: "password", autocomplete: "off" });
-  const etatTmdb = el("p", { classe: "aide" });
+  const etatTmdb = el("p", { classe: "etat-reglage", role: "status", hidden: true });
   (async () => {
     if (await etat.stockage.lireMeta("cleTmdb")) {
       champTmdb.placeholder = "Clé enregistrée (laisser vide pour la garder)";
-      etatTmdb.textContent = "Clé TMDB enregistrée.";
+      afficherEtat(etatTmdb, "Clé TMDB enregistrée.", "ok");
     }
   })();
   const boutonTmdb = el("button", { type: "button", classe: "bouton bouton--principal" }, "Enregistrer et tester");
   boutonTmdb.addEventListener("click", async () => {
     const cle = champTmdb.value.trim() || await etat.stockage.lireMeta("cleTmdb");
-    if (!cle) { etatTmdb.textContent = "Colle d'abord ta clé TMDB."; return; }
+    if (!cle) { afficherEtat(etatTmdb, "Colle d'abord ta clé TMDB.", "erreur"); return; }
     boutonTmdb.disabled = true;
-    etatTmdb.textContent = "Vérification…";
+    afficherEtat(etatTmdb, "Vérification…", "attente");
     try {
       await creerClientTmdb({ cle }).verifier();
       await etat.stockage.ecrireMeta("cleTmdb", cle);
       await chargerReglages();
       champTmdb.value = "";
       champTmdb.placeholder = "Clé enregistrée (laisser vide pour la garder)";
-      etatTmdb.textContent = "Clé TMDB valide et enregistrée.";
+      afficherEtat(etatTmdb, "Clé TMDB valide et enregistrée.", "ok");
+      annoncer("Clé TMDB valide et enregistrée.");
     } catch (erreur) {
-      etatTmdb.textContent = messageErreur(erreur);
+      afficherEtat(etatTmdb, messageErreur(erreur), "erreur");
     } finally {
       boutonTmdb.disabled = false;
     }
   });
 
   // Synchronisation.
-  const etatSynchro = el("p", { classe: "aide" });
+  const etatSynchro = el("p", { classe: "etat-reglage", role: "status", hidden: true });
   const majEtatSynchro = () => {
-    etatSynchro.textContent = etat.erreurSynchro
-      ? `Dernière tentative en erreur : ${etat.erreurSynchro}`
-      : etat.derniereSynchro
-        ? `Dernière synchronisation à ${etat.derniereSynchro.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.`
-        : "Pas encore synchronisé depuis l'ouverture.";
+    if (etat.erreurSynchro) afficherEtat(etatSynchro, `Dernière tentative en erreur : ${etat.erreurSynchro}`, "erreur");
+    else if (etat.derniereSynchro) {
+      afficherEtat(etatSynchro, `Dernière synchronisation à ${etat.derniereSynchro.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.`, "ok");
+    } else afficherEtat(etatSynchro, "Pas encore synchronisé depuis l'ouverture.", "info");
   };
   majEtatSynchro();
   const boutonSynchro = el("button", { type: "button", classe: "bouton bouton--principal" }, "Synchroniser maintenant");
   boutonSynchro.addEventListener("click", async () => {
-    if (!etat.github) { etatSynchro.textContent = "Connecte d'abord l'application à GitHub."; return; }
+    if (!etat.github) { afficherEtat(etatSynchro, "Connecte d'abord l'application à GitHub.", "erreur"); return; }
     boutonSynchro.disabled = true;
     await synchroniser({ forcer: true, silencieux: false });
     boutonSynchro.disabled = false;
