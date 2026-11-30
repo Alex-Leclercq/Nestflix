@@ -56,11 +56,11 @@ const DETAILS_TMDB = {
   },
   images: {
     posters: [
-      { file_path: "/en.jpg", iso_639_1: "en", vote_average: 9 },
-      { file_path: "/fr-moyen.jpg", iso_639_1: "fr", vote_average: 5 },
-      { file_path: "/sans-texte.jpg", iso_639_1: null, vote_average: 7 },
-      { file_path: "/fr-top.jpg", iso_639_1: "fr", vote_average: 8 },
-      { file_path: "/de.jpg", iso_639_1: "de", vote_average: 10 },
+      { file_path: "/en.jpg", iso_639_1: "en", vote_average: 9, width: 1000, height: 1500 },
+      { file_path: "/fr-moyen.jpg", iso_639_1: "fr", vote_average: 5, width: 2000, height: 3000 },
+      { file_path: "/sans-texte.jpg", iso_639_1: null, vote_average: 7, width: 2000, height: 3000 },
+      { file_path: "/fr-top.jpg", iso_639_1: "fr", vote_average: 8, width: 500, height: 750 },
+      { file_path: "/de.jpg", iso_639_1: "de", vote_average: 10, width: 3000, height: 4500 },
     ],
   },
 };
@@ -152,17 +152,22 @@ const tests = {
     egal(fiche.acteurs, []);
   },
 
-  "TMDB : affiches françaises d'abord, puis sans texte, puis anglaises"() {
+  "TMDB : affiches françaises, puis anglaises, puis sans texte ; meilleure résolution d'abord"() {
     egal(affichesProposees(DETAILS_TMDB).map((a) => a.chemin),
-      ["/defaut.jpg", "/fr-top.jpg", "/fr-moyen.jpg", "/sans-texte.jpg", "/en.jpg", "/de.jpg"]);
+      ["/defaut.jpg", "/fr-moyen.jpg", "/fr-top.jpg", "/en.jpg", "/sans-texte.jpg", "/de.jpg"]);
+    const fr = affichesProposees(DETAILS_TMDB)[1];
+    egal([fr.largeur, fr.hauteur, fr.retenue], [2000, 3000, false]);
+    egal(affichesProposees(DETAILS_TMDB)[0].retenue, true);
   },
 
   "Affiche par défaut : celle retenue en France par TMDB, en tête de liste"() {
     egal(afficheParDefaut(DETAILS_TMDB), "/defaut.jpg");
     const details = { poster_path: "/en.jpg", images: DETAILS_TMDB.images };
-    egal(affichesProposees(details).map((a) => a.chemin)[0], "/en.jpg");
-    egal(affichesProposees(details).length, 5);
-    egal(afficheParDefaut({ images: DETAILS_TMDB.images }), "/fr-top.jpg");
+    // Retenue pour la France mais présente dans la liste : elle garde sa place (langue, résolution), marquée.
+    egal(affichesProposees(details).map((a) => `${a.chemin}${a.retenue ? "*" : ""}`),
+      ["/fr-moyen.jpg", "/fr-top.jpg", "/en.jpg*", "/sans-texte.jpg", "/de.jpg"]);
+    egal(afficheParDefaut(details), "/en.jpg");
+    egal(afficheParDefaut({ images: DETAILS_TMDB.images }), "/fr-moyen.jpg");
     egal(afficheParDefaut({}), null);
   },
 

@@ -3,7 +3,7 @@
 // construits avec el(), qui ne crée que des nœuds texte.
 
 import {
-  CLASSEMENTS, DUREE_SANS_LIMITE, FORMATS, STATUTS, afficheParDefaut, affichesProposees, choisirResultat, classer,
+  CLASSEMENTS, DUREE_SANS_LIMITE, FORMATS, LARGEUR_CONSEILLEE, STATUTS, afficheParDefaut, affichesProposees, choisirResultat, classer,
   completerFiche, dateDuJour, lireLigneImport,
   ficheDepuisTmdb, ficheManuelle, filtrer, formaterDuree, genresPresents, identifiant, libelleClassification,
   libelleFormat, libelleStatut, lireStatut, pastilleClassification,
@@ -13,7 +13,7 @@ import { ouvrirStockage } from "./stockage.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.1";
+const VERSION = "0.4.2";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -892,36 +892,10 @@ function ecranAjoutTmdb(idTmdb) {
       return;
     }
     const apercu = ficheDepuisTmdb(details);
-    // Toutes les affiches de TMDB, françaises d'abord ; les premières seulement au départ.
+    // Toutes les affiches de TMDB : françaises, anglaises, sans texte, puis les autres ; la meilleure résolution d'abord.
     const affiches = affichesProposees(details);
-    const PREMIERES = 24;
-    const LANGUES = { fr: "FR", en: "EN", null: "Sans texte" };
     let afficheChoisie = afficheParDefaut(details);
-
-    const vignettes = affiches.map((a) => el("button", {
-      type: "button", classe: "choix-affiche", "aria-pressed": String(a.chemin === afficheChoisie),
-      "aria-label": `Affiche ${a.langue === "fr" ? "française" : a.langue === null ? "sans texte" : a.langue === "en" ? "anglaise" : ""}`.trim(),
-      onclick: () => {
-        afficheChoisie = a.chemin;
-        vignettes.forEach((v, i) => v.setAttribute("aria-pressed", String(affiches[i].chemin === afficheChoisie)));
-      },
-      hidden: affiches.indexOf(a) >= PREMIERES,
-    }, el("img", { src: urlImage(a.chemin, "w185"), alt: "", loading: "lazy" }),
-    el("span", { classe: "choix-affiche__langue" }, LANGUES[String(a.langue)] ?? String(a.langue).toUpperCase())));
-    const autres = affiches.length - PREMIERES;
-    const voirToutes = autres > 0 ? el("button", {
-      type: "button", classe: "bouton bouton--discret voir-affiches",
-      onclick: () => { vignettes.forEach((v) => { v.hidden = false; }); voirToutes.remove(); },
-    }, `Voir les ${autres} autres affiches`) : null;
-    const sansJaquette = el("button", {
-      type: "button", classe: "choix-affiche choix-affiche--aucune", "aria-pressed": String(!afficheChoisie),
-      onclick: () => {
-        afficheChoisie = null;
-        vignettes.forEach((v) => v.setAttribute("aria-pressed", "false"));
-        sansJaquette.setAttribute("aria-pressed", "true");
-      },
-    }, "Sans jaquette");
-    vignettes.forEach((v) => v.addEventListener("click", () => sansJaquette.setAttribute("aria-pressed", "false")));
+    const grille = grilleAffiches(affiches, afficheChoisie, (chemin) => { afficheChoisie = chemin; }, { sansJaquette: true });
 
     const choix = choixFormatsEtStatut();
     const boutonAjouter = el("button", { type: "button", classe: "bouton bouton--principal bouton--large", disabled: true }, "Ajouter à ma collection");
@@ -963,8 +937,8 @@ function ecranAjoutTmdb(idTmdb) {
       apercu.titreOriginal ? el("p", { classe: "film-original" }, apercu.titreOriginal) : null,
       infos ? el("p", { classe: "film-infos" }, infos) : null,
       el("fieldset", { classe: "groupe-filtres" }, el("legend", {}, "Jaquette"),
-        affiches.length ? el("p", { classe: "aide" }, `${affiches.length} affiche${affiches.length > 1 ? "s" : ""} sur TMDB. Choisis celle qui ressemble le plus à ton boîtier.`) : null,
-        el("div", { classe: "grille-affiches" }, vignettes, sansJaquette), voirToutes),
+        affiches.length ? el("p", { classe: "aide" }, `${affiches.length} affiche${affiches.length > 1 ? "s" : ""} sur TMDB. Celle retenue en France est sélectionnée ; choisis celle qui ressemble le plus à ton boîtier.`) : null,
+        grille.element),
       ...choix.elements, aide, boutonAjouter);
   })();
   return page;
@@ -975,27 +949,44 @@ function ecranAjoutTmdb(idTmdb) {
 // ---------------------------------------------------------------------------
 
 // affiches : [{ chemin, langue }] ; choisie : chemin sélectionné au départ ; siChoix(chemin) à chaque choix.
-function grilleAffiches(affiches, choisie, siChoix) {
+// options.sansJaquette : ajoute la case « Sans jaquette » (siChoix(null)).
+function grilleAffiches(affiches, choisie, siChoix, { sansJaquette = false } = {}) {
   const PREMIERES = 24;
   const LANGUES = { fr: "FR", en: "EN", null: "Sans texte" };
-  const vignettes = affiches.map((a, i) => el("button", {
-    type: "button", classe: "choix-affiche", "aria-pressed": String(a.chemin === choisie),
-    "aria-label": `Affiche ${LANGUES[String(a.langue)] ?? String(a.langue).toUpperCase()}`,
-    hidden: i >= PREMIERES && a.chemin !== choisie,
-    onclick: () => {
-      vignettes.forEach((v, j) => v.setAttribute("aria-pressed", String(i === j)));
-      siChoix(a.chemin);
-    },
-  }, el("img", { src: urlImage(a.chemin, "w185"), alt: "", loading: "lazy" }),
-  el("span", { classe: "choix-affiche__langue" }, LANGUES[String(a.langue)] ?? String(a.langue).toUpperCase())));
-  const cachees = vignettes.filter((v) => v.hidden).length;
+  const langue = (a) => LANGUES[String(a.langue)] ?? String(a.langue).toUpperCase();
+  const boutons = [];
+  const selectionner = (index) => boutons.forEach((b, j) => b.setAttribute("aria-pressed", String(index === j)));
+  const cases = affiches.map((a, i) => {
+    const petite = a.largeur && a.largeur < LARGEUR_CONSEILLEE;
+    const bouton = el("button", {
+      type: "button", classe: "choix-affiche", "aria-pressed": String(a.chemin === choisie),
+      "aria-label": `Affiche ${langue(a)}${a.largeur ? `, ${a.largeur} × ${a.hauteur} pixels` : ""}${a.retenue ? ", retenue en France" : ""}`,
+      onclick: () => { selectionner(i); siChoix(a.chemin); },
+    }, el("img", { src: urlImage(a.chemin, "w185"), alt: "", loading: "lazy" }),
+    el("span", { classe: "choix-affiche__langue" }, langue(a)));
+    boutons.push(bouton);
+    return el("div", { classe: "choix-affiche-case", hidden: i >= PREMIERES && a.chemin !== choisie },
+      bouton,
+      el("span", { classe: `choix-affiche__taille${petite ? " choix-affiche__taille--petite" : ""}`, "aria-hidden": "true" },
+        a.largeur ? `${a.largeur} × ${a.hauteur}` : "Taille inconnue"),
+      a.retenue ? el("span", { classe: "choix-affiche__retenue", "aria-hidden": "true" }, "Choix France") : null);
+  });
+  if (sansJaquette) {
+    const bouton = el("button", {
+      type: "button", classe: "choix-affiche choix-affiche--aucune", "aria-pressed": String(!choisie),
+      onclick: () => { selectionner(boutons.length - 1); siChoix(null); },
+    }, "Sans jaquette");
+    boutons.push(bouton);
+    cases.push(el("div", { classe: "choix-affiche-case" }, bouton));
+  }
+  const cachees = cases.filter((c) => c.hidden).length;
   const voirToutes = cachees ? el("button", {
     type: "button", classe: "bouton bouton--discret voir-affiches",
-    onclick: () => { vignettes.forEach((v) => { v.hidden = false; }); voirToutes.remove(); },
+    onclick: () => { cases.forEach((c) => { c.hidden = false; }); voirToutes.remove(); },
   }, `Voir les ${cachees} autres affiches`) : null;
   return {
-    element: el("div", {}, el("div", { classe: "grille-affiches" }, vignettes), voirToutes),
-    deselectionner: () => vignettes.forEach((v) => v.setAttribute("aria-pressed", "false")),
+    element: el("div", {}, el("div", { classe: "grille-affiches" }, cases), voirToutes),
+    deselectionner: () => boutons.forEach((b) => b.setAttribute("aria-pressed", "false")),
   };
 }
 
@@ -1065,7 +1056,7 @@ function ecranJaquette(id) {
         boutonEnregistrer.disabled = false;
       });
       zoneAffiches.replaceChildren(
-        el("p", { classe: "aide" }, `${affiches.length} affiche${affiches.length > 1 ? "s" : ""} sur TMDB, celle retenue en France en premier.`),
+        el("p", { classe: "aide" }, `${affiches.length} affiche${affiches.length > 1 ? "s" : ""} sur TMDB : françaises, puis anglaises, la meilleure résolution d'abord.`),
         grille.element);
     }).catch((erreur) => {
       zoneAffiches.replaceChildren(el("p", { classe: "aide" }, messageErreur(erreur)));
