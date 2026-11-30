@@ -4,6 +4,7 @@
 import {
   afficheParDefaut, affichesProposees, choisirResultat, classer, completerFiche, lireLigneImport, libelleClassification, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
 } from "../js/films.js";
+import { chaineNavigation } from "../js/navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "../js/synchro.js";
 
 function egal(obtenu, attendu) {
@@ -155,6 +156,9 @@ const tests = {
   "TMDB : affiches françaises, puis anglaises, puis sans texte ; meilleure résolution d'abord"() {
     egal(affichesProposees(DETAILS_TMDB).map((a) => a.chemin),
       ["/defaut.jpg", "/fr-moyen.jpg", "/fr-top.jpg", "/en.jpg", "/sans-texte.jpg", "/de.jpg"]);
+    // Le « Choix France » est en tête même s'il est petit.
+    egal(affichesProposees({ poster_path: "/fr-top.jpg", images: DETAILS_TMDB.images }).map((a) => a.chemin),
+      ["/fr-top.jpg", "/fr-moyen.jpg", "/en.jpg", "/sans-texte.jpg", "/de.jpg"]);
     const fr = affichesProposees(DETAILS_TMDB)[1];
     egal([fr.largeur, fr.hauteur, fr.retenue], [2000, 3000, false]);
     egal(affichesProposees(DETAILS_TMDB)[0].retenue, true);
@@ -163,9 +167,8 @@ const tests = {
   "Affiche par défaut : celle retenue en France par TMDB, en tête de liste"() {
     egal(afficheParDefaut(DETAILS_TMDB), "/defaut.jpg");
     const details = { poster_path: "/en.jpg", images: DETAILS_TMDB.images };
-    // Retenue pour la France mais présente dans la liste : elle garde sa place (langue, résolution), marquée.
     egal(affichesProposees(details).map((a) => `${a.chemin}${a.retenue ? "*" : ""}`),
-      ["/fr-moyen.jpg", "/fr-top.jpg", "/en.jpg*", "/sans-texte.jpg", "/de.jpg"]);
+      ["/en.jpg*", "/fr-moyen.jpg", "/fr-top.jpg", "/sans-texte.jpg", "/de.jpg"]);
     egal(afficheParDefaut(details), "/en.jpg");
     egal(afficheParDefaut({ images: DETAILS_TMDB.images }), "/fr-moyen.jpg");
     egal(afficheParDefaut({}), null);
@@ -191,6 +194,23 @@ const tests = {
     egal(choisirResultat(resultats, "Le Roi lion"), 0);
     egal(choisirResultat([{ title: "Dracula", release_date: "1993-01-13" }, { title: "Dracula 2000", release_date: "1992-01-01" }], "Dracula", 1992), 1);
     egal(choisirResultat([], "X", 2000), -1);
+  },
+
+  "Retour arrière : une fiche revient à sa liste, jamais à une autre fiche"() {
+    egal(chaineNavigation(["#/"], "#/film/a"), ["#/", "#/film/a"]);
+    egal(chaineNavigation(["#/", "#/film/a"], "#/film/b"), ["#/", "#/film/b"]);
+    egal(chaineNavigation(["#/", "#/incontournables"], "#/film/a"), ["#/", "#/incontournables", "#/film/a"]);
+    egal(chaineNavigation(["#/", "#/film/a"], "#/jaquette/a"), ["#/", "#/film/a", "#/jaquette/a"]);
+    egal(chaineNavigation(["#/", "#/film/a", "#/jaquette/a"], "#/film/a"), ["#/", "#/film/a"]);
+    egal(chaineNavigation(["#/", "#/film/a"], "#/"), ["#/"]);
+    egal(chaineNavigation(["#/", "#/film/a"], ""), ["#/"]);
+    egal(chaineNavigation(["#/", "#/incontournables"], "#/reglages"), ["#/", "#/reglages"]);
+    // Après l'ajout d'un film, sa fiche revient à la collection, pas à l'écran d'ajout.
+    egal(chaineNavigation(["#/", "#/ajouter", "#/ajouter/9"], "#/film/x"), ["#/", "#/film/x"]);
+    egal(chaineNavigation(["#/"], "#/ajouter/9"), ["#/", "#/ajouter", "#/ajouter/9"]);
+    egal(chaineNavigation(["#/", "#/ajouter"], "#/import"), ["#/", "#/ajouter", "#/import"]);
+    // Ouverture directe d'une fiche (lien, rechargement) : la collection est placée dessous.
+    egal(chaineNavigation(["#/"], "#/jaquette/a"), ["#/", "#/film/a", "#/jaquette/a"]);
   },
 
   "Recherche : titre, réalisateur, acteur, sans accents, début de mot"() {

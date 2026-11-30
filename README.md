@@ -22,6 +22,8 @@
 - **Saisie à la main :** pour un film introuvable sur TMDB, avec une photo de la jaquette prise avec le téléphone.
 - **Retirer un film :** depuis sa fiche, après confirmation.
 
+- **Retour arrière :** depuis une fiche, le retour ramène à la liste d'où elle a été ouverte (jamais à une autre fiche vue avant) ; depuis un autre onglet ou les réglages, à la collection ; depuis la collection, il ferme l'application. Depuis « Changer la jaquette », il ramène à la fiche du film.
+
 ## Choix techniques
 
 - **Application web installable (PWA)** : elle s'ajoute à l'écran d'accueil comme une vraie application et s'affiche hors ligne. Pas de store, pas de compilation.

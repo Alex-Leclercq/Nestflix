@@ -1,0 +1,44 @@
+// Nestflix – navigation : quel écran ramène où avec le bouton retour.
+// L'historique de l'application reste toujours un chemin simple depuis la collection :
+//   collection → fiche d'un film → changer la jaquette
+//   collection → incontournables → fiche d'un film
+//   collection → ajouter → film trouvé sur TMDB (ou import, ou saisie à la main)
+// Retour depuis une fiche : la liste d'où elle a été ouverte, jamais une autre fiche ouverte avant.
+// Retour depuis la collection : l'application se ferme.
+
+export const RACINE = "#/";
+const LISTES = ["collection", "incontournables"];
+
+export const normaliserAdresse = (adresse) => (!adresse || adresse === "#" || adresse === "#/" ? RACINE : adresse);
+
+const morceaux = (adresse) => normaliserAdresse(adresse).replace(/^#\/?/, "").split("/");
+const nomDe = (adresse) => morceaux(adresse)[0] || "collection";
+
+// pile : adresses de l'historique de l'application, de la collection (pile[0]) à l'écran affiché.
+// Renvoie le chemin d'écrans voulu pour arriver à « cible ».
+export function chaineNavigation(pile, cible) {
+  const adresse = normaliserAdresse(cible);
+  const dejaLa = pile.indexOf(adresse);
+  if (dejaLa >= 0) return pile.slice(0, dejaLa + 1);
+  const [nom, parametre] = morceaux(adresse);
+  switch (nom || "collection") {
+    case "collection":
+      return [RACINE];
+    case "film":
+      // La fiche s'empile sur la dernière liste ouverte (collection ou incontournables).
+      for (let i = pile.length - 1; i >= 0; i--) {
+        if (LISTES.includes(nomDe(pile[i]))) return [...pile.slice(0, i + 1), adresse];
+      }
+      return [RACINE, adresse];
+    case "jaquette":
+      return [...chaineNavigation(pile, `#/film/${parametre}`), adresse];
+    case "ajouter":
+      return parametre ? [...chaineNavigation(pile, "#/ajouter"), adresse] : [RACINE, adresse];
+    case "import":
+    case "saisie":
+      return [...chaineNavigation(pile, "#/ajouter"), adresse];
+    default:
+      // Onglets et réglages : directement au-dessus de la collection, ils ne s'empilent pas entre eux.
+      return [RACINE, adresse];
+  }
+}
