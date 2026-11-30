@@ -687,3 +687,21 @@ body.plein-ecran .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
   color: var(--texte);
 }
 .visionneuse-ouverte { overflow: hidden; }
+
+/* ---------- Autres titres, classification, slogan, bande-annonce ---------- */
+
+.film-autre-titre { margin: 0; color: var(--texte-doux); font-style: italic; display: flex; gap: 8px; align-items: baseline; }
+.film-autre-titre__langue {
+  flex: none;
+  font-style: normal;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--bordure);
+}
+.etiquette--classification { border-color: #8a3a4c; color: #ffb3bf; }
+.slogan { margin: 0 0 10px; font-family: var(--police-titre); font-style: italic; font-size: 1.05rem; color: var(--miel); }
+.bande-annonce { margin-top: 18px; }
+.bande-annonce .icone { width: 22px; height: 22px; }

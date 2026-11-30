@@ -2,7 +2,7 @@
 // Ouvrir tests/test-films.html avec le serveur local.
 
 import {
-  affichesProposees, classer, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
+  affichesProposees, classer, libelleClassification, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
 } from "../js/films.js";
 import { ajouter, modifier, recevoir, supprimer } from "../js/synchro.js";
 
@@ -24,6 +24,24 @@ const DETAILS_TMDB = {
   genres: [{ id: 878, name: "Science-Fiction" }, { id: 12, name: "Aventure" }],
   belongs_to_collection: { name: "Dune - Saga" },
   poster_path: "/defaut.jpg",
+  original_language: "en",
+  tagline: "Au-delà de la peur, le destin vous attend.",
+  production_countries: [{ iso_3166_1: "US", name: "United States of America" }, { iso_3166_1: "CA", name: "Canada" }],
+  translations: { translations: [
+    { iso_639_1: "en", iso_3166_1: "GB", data: { title: "Dune (GB)" } },
+    { iso_639_1: "en", iso_3166_1: "US", data: { title: "Dune: Part One" } },
+    { iso_639_1: "de", iso_3166_1: "DE", data: { title: "Dune (DE)" } },
+  ] },
+  release_dates: { results: [
+    { iso_3166_1: "US", release_dates: [{ certification: "PG-13", type: 3 }] },
+    { iso_3166_1: "FR", release_dates: [{ certification: "", type: 1 }, { certification: "12", type: 3 }] },
+  ] },
+  videos: { results: [
+    { site: "YouTube", key: "teaserFR01", iso_639_1: "fr", type: "Teaser", official: true },
+    { site: "YouTube", key: "trailerEN1", iso_639_1: "en", type: "Trailer", official: true },
+    { site: "YouTube", key: "trailerFR1", iso_639_1: "fr", type: "Trailer", official: true },
+    { site: "Vimeo", key: "123456", iso_639_1: "fr", type: "Trailer", official: true },
+  ] },
   credits: {
     crew: [{ job: "Director", name: "Denis Villeneuve" }, { job: "Producer", name: "Mary Parent" }],
     cast: Array.from({ length: 10 }, (_, i) => ({ name: `Acteur ${i}`, character: i === 1 ? "" : `Rôle ${i}`, order: 9 - i })),
@@ -78,6 +96,28 @@ const tests = {
     egal(fiche.statut, "pas-vu");
     egal(fiche.critique, "");
     egal(fiche.tmdb, 438631);
+    egal(fiche.titreAnglais, "Dune: Part One");
+    egal(fiche.pays, ["États-Unis", "Canada"]);
+    egal(fiche.classification, "12");
+    egal(fiche.slogan, "Au-delà de la peur, le destin vous attend.");
+    egal(fiche.bandeAnnonce, "https://www.youtube.com/watch?v=trailerFR1");
+  },
+
+  "TMDB : sans traduction anglaise, titre original d'un film anglais ; sinon rien"() {
+    egal(ficheDepuisTmdb({ title: "Les Évadés", original_title: "The Shawshank Redemption", original_language: "en" }).titreAnglais,
+      "The Shawshank Redemption");
+    egal(ficheDepuisTmdb({ title: "Léon", original_title: "Léon", original_language: "fr" }).titreAnglais, null);
+    egal(ficheDepuisTmdb({ title: "Léon", videos: { results: [] } }).bandeAnnonce, null);
+    egal(ficheDepuisTmdb({ title: "Léon" }).classification, null);
+  },
+
+  "Classification et bande-annonce : libellés et adresses acceptées"() {
+    egal([libelleClassification("U"), libelleClassification("12"), libelleClassification(null)],
+      ["Tous publics", "Interdit aux moins de 12 ans", ""]);
+    egal([pastilleClassification("U"), pastilleClassification("16")], ["TP", "-16"]);
+    egal(lienBandeAnnonceValide("https://www.youtube.com/watch?v=trailerFR1"), true);
+    egal(lienBandeAnnonceValide("javascript:alert(1)"), false);
+    egal(lienBandeAnnonceValide("https://www.youtube.com.evil.fr/watch?v=abcdef"), false);
   },
 
   "TMDB : titre original gardé seulement s'il diffère, durée 0 = inconnue"() {
@@ -151,7 +191,8 @@ const tests = {
 
   "JSON : champs toujours dans le même ordre"() {
     const texte = ficheEnJson({ statut: "vu", titre: "X", id: "x" });
-    egal(Object.keys(JSON.parse(texte)).slice(0, 3), ["id", "titre", "titreOriginal"]);
+    egal(Object.keys(JSON.parse(texte)).slice(0, 4), ["id", "titre", "titreOriginal", "titreAnglais"]);
+    egal(JSON.parse(texte).pays, []);
     egal(texte.endsWith("}\n"), true);
   },
 

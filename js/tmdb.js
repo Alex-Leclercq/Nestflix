@@ -53,12 +53,14 @@ export function creerClientTmdb({ cle, fetch: appeler = (...a) => fetch(...a) })
       return resultat.results ?? [];
     },
 
-    // Fiche complète : détails, générique et affiches (françaises, sans texte et anglaises).
+    // Fiche complète : détails, générique, affiches (françaises, sans texte et anglaises),
+    // vidéos (bandes-annonces), classifications par pays et traductions (titre anglais).
     async details(id) {
       return requete(`/movie/${encodeURIComponent(id)}`, {
         language: "fr-FR",
-        append_to_response: "credits,images",
+        append_to_response: "credits,images,videos,release_dates,translations",
         include_image_language: "fr,null,en",
+        include_video_language: "fr,en,null",
       });
     },
   };

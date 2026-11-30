@@ -30,20 +30,27 @@ L'identifiant ne change plus après la création, même si le titre est corrigé
 |---|---|---|
 | `id` | texte | L'identifiant, identique au nom du dossier. |
 | `titre` | texte | Titre français. **Obligatoire.** |
-| `titreOriginal` | texte ou `null` | Titre d'origine, s'il est différent. |
+| `titreOriginal` | texte ou `null` | Titre en VO, s'il est différent du titre français. |
+| `titreAnglais` | texte ou `null` | Titre anglais (américain de préférence). |
 | `annee` | nombre ou `null` | Année de sortie. |
 | `duree` | nombre ou `null` | Durée en **minutes**. |
+| `pays` | liste de textes | Pays de production, en français (« France », « États-Unis »). |
+| `classification` | texte ou `null` | Classification française telle que donnée par TMDB : `"U"` (tous publics), `"10"`, `"12"`, `"16"`, `"18"`. |
 | `realisateurs` | liste de textes | Un ou plusieurs réalisateurs. |
 | `acteurs` | liste d'objets | Acteurs principaux, dans l'ordre du générique (8 au plus) : `{ "nom": "…", "role": "…" }`, `role` pouvant être `null`. |
 | `genres` | liste de textes | Genres, en français (ceux de TMDB). |
 | `saga` | texte ou `null` | Nom de la saga (« Dune - Saga »). |
+| `slogan` | texte ou `null` | Slogan de l'affiche, en français. |
 | `synopsis` | texte ou `null` | Résumé, en français. |
+| `bandeAnnonce` | texte ou `null` | Adresse YouTube de la bande-annonce (`https://www.youtube.com/watch?v=…`), en français de préférence. |
 | `formats` | liste | Un ou plusieurs parmi `"dvd"`, `"bluray"`, `"4k"`. |
 | `statut` | texte | `"pas-vu"`, `"vu"`, `"a-revoir"` ou `"incontournable"` (voir ci-dessous). |
 | `critique` | texte | Ma critique personnelle, vide au départ. |
 | `dateAjout` | texte | Date d'ajout à la collection, `AAAA-MM-JJ`. |
 | `tmdb` | nombre ou `null` | Numéro du film sur TMDB, pour référence. `null` pour une saisie manuelle. |
 | `jaquette` | texte ou `null` | Nom du fichier de la jaquette dans le dossier (`"jaquette.jpg"`), ou `null`. |
+
+Les champs `titreAnglais`, `pays`, `classification`, `slogan` et `bandeAnnonce` ont été ajoutés en version 0.2.0 : une fiche plus ancienne peut ne pas les avoir, ce qui équivaut à `null` (ou une liste vide).
 
 ## Statuts
 
@@ -61,8 +68,11 @@ L'identifiant ne change plus après la création, même si le titre est corrigé
   "id": "dune-2021",
   "titre": "Dune",
   "titreOriginal": null,
+  "titreAnglais": null,
   "annee": 2021,
   "duree": 155,
+  "pays": ["États-Unis", "Canada"],
+  "classification": "U",
   "realisateurs": ["Denis Villeneuve"],
   "acteurs": [
     { "nom": "Timothée Chalamet", "role": "Paul Atreides" },
@@ -70,7 +80,9 @@ L'identifiant ne change plus après la création, même si le titre est corrigé
   ],
   "genres": ["Science-Fiction", "Aventure"],
   "saga": "Dune - Saga",
+  "slogan": "…",
   "synopsis": "L'histoire de Paul Atreides…",
+  "bandeAnnonce": "https://www.youtube.com/watch?v=XXXXXXXXXXX",
   "formats": ["4k"],
   "statut": "incontournable",
   "critique": "",

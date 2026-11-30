@@ -4,14 +4,15 @@
 
 import {
   CLASSEMENTS, DUREE_SANS_LIMITE, FORMATS, STATUTS, affichesProposees, classer, dateDuJour, ficheDepuisTmdb,
-  ficheManuelle, filtrer, formaterDuree, genresPresents, identifiant, libelleFormat, libelleStatut, lireStatut,
+  ficheManuelle, filtrer, formaterDuree, genresPresents, identifiant, libelleClassification, libelleFormat, libelleStatut,
+  lienBandeAnnonceValide, lireStatut, pastilleClassification,
 } from "./films.js";
 import { ErreurGitHub, creerClientGitHub } from "./github.js";
 import { ouvrirStockage } from "./stockage.js";
 import { ajouter, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.1.3";
+const VERSION = "0.2.0";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -56,6 +57,7 @@ const ICONES = {
   poubelle: "M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3",
   croix: "M6 6l12 12 M18 6 6 18",
   photo: "M4 8h3l2-3h6l2 3h3v11H4z M12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7z",
+  lecture: "M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z M10 9v6l5-3z",
 };
 
 function icone(nom, classe = "icone") {
@@ -633,7 +635,8 @@ function ecranFilm(id) {
     return page;
   }
   const { film } = entree;
-  const infos = [film.annee, formaterDuree(film.duree)].filter(Boolean);
+  const infos = [film.annee, formaterDuree(film.duree), (film.pays ?? []).join(", ")].filter(Boolean);
+  const titreAnglais = film.titreAnglais && ![film.titre, film.titreOriginal].includes(film.titreAnglais) ? film.titreAnglais : null;
 
   // Statut : quatre boutons, l'actuel est coché.
   const boutonsStatut = STATUTS.map((s) => el("button", {
@@ -709,16 +712,26 @@ function ecranFilm(id) {
       jaquetteAgrandissable(entree),
       el("div", { classe: "film-haut__infos" },
         el("h1", { classe: "film-titre" }, film.titre),
-        film.titreOriginal ? el("p", { classe: "film-original" }, film.titreOriginal) : null,
+        film.titreOriginal ? el("p", { classe: "film-autre-titre" }, el("span", { classe: "film-autre-titre__langue" }, "VO"), film.titreOriginal) : null,
+        titreAnglais ? el("p", { classe: "film-autre-titre" }, el("span", { classe: "film-autre-titre__langue" }, "EN"), titreAnglais) : null,
         infos.length ? el("p", { classe: "film-infos" }, infos.join(" · ")) : null,
-        film.formats?.length ? el("div", { classe: "etiquettes" },
-          film.formats.map((x) => el("span", { classe: `etiquette etiquette--${x}` }, libelleFormat(x)))) : null,
+        film.formats?.length || film.classification ? el("div", { classe: "etiquettes" },
+          (film.formats ?? []).map((x) => el("span", { classe: `etiquette etiquette--${x}` }, libelleFormat(x))),
+          film.classification ? el("span", {
+            classe: "etiquette etiquette--classification", title: libelleClassification(film.classification),
+            "aria-label": libelleClassification(film.classification),
+          }, pastilleClassification(film.classification)) : null) : null,
         film.genres?.length ? el("p", { classe: "film-genres" }, film.genres.join(", ")) : null)),
+    lienBandeAnnonceValide(film.bandeAnnonce) ? el("a", {
+      classe: "bouton bouton--large bande-annonce", href: film.bandeAnnonce, target: "_blank", rel: "noopener noreferrer",
+    }, icone("lecture"), "Voir la bande-annonce") : null,
     el("section", { classe: "bloc" },
       el("h2", { classe: "bloc__titre" }, "Mon statut"),
       el("div", { classe: "statuts", role: "group", "aria-label": "Statut" }, boutonsStatut)),
-    film.synopsis ? el("section", { classe: "bloc" },
-      el("h2", { classe: "bloc__titre" }, "Synopsis"), el("p", { classe: "synopsis" }, film.synopsis)) : null,
+    film.synopsis || film.slogan ? el("section", { classe: "bloc" },
+      el("h2", { classe: "bloc__titre" }, "Synopsis"),
+      film.slogan ? el("p", { classe: "slogan" }, `« ${film.slogan} »`) : null,
+      film.synopsis ? el("p", { classe: "synopsis" }, film.synopsis) : null) : null,
     film.realisateurs?.length ? el("section", { classe: "bloc" },
       el("h2", { classe: "bloc__titre" }, film.realisateurs.length > 1 ? "Réalisateurs" : "Réalisateur"),
       el("div", { classe: "noms" }, film.realisateurs.map((nom) => lienRecherche(nom)))) : null,
