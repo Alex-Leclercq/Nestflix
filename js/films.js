@@ -157,21 +157,32 @@ export function ficheDepuisTmdb(details, { formats = [], statut = "pas-vu", date
 
 // Affiches proposées pour la jaquette : françaises d'abord, puis sans texte, puis anglaises, puis les autres ;
 // dans chaque langue, les mieux notées en premier. L'affiche par défaut de TMDB est ajoutée si elle manque.
+// Ordre : françaises, puis anglaises (américaines comprises), puis sans texte, puis les autres langues ;
+// dans chaque langue, la meilleure résolution d'abord (les doublons d'une même affiche se suivent ainsi
+// de la plus nette à la moins nette), puis les mieux notées.
+// Chaque affiche : { chemin, langue, largeur, hauteur, retenue } (retenue : celle choisie par TMDB pour la France).
 export function affichesProposees(details) {
-  const rang = (langue) => ({ fr: 0, null: 1, en: 2 }[String(langue)] ?? 3);
+  const rang = (langue) => ({ fr: 0, en: 1, null: 2 }[String(langue)] ?? 3);
   const affiches = [...(details.images?.posters ?? [])]
-    .sort((a, b) => rang(a.iso_639_1) - rang(b.iso_639_1) || (b.vote_average ?? 0) - (a.vote_average ?? 0))
-    .map((a) => ({ chemin: a.file_path, langue: a.iso_639_1 ?? null }));
-  // L'affiche que TMDB retient pour la France (poster_path, demandé en français) passe en premier.
-  if (details.poster_path) {
-    const position = affiches.findIndex((a) => a.chemin === details.poster_path);
-    const retenue = position >= 0 ? affiches.splice(position, 1)[0] : { chemin: details.poster_path, langue: "fr" };
-    affiches.unshift(retenue);
+    .sort((a, b) => rang(a.iso_639_1) - rang(b.iso_639_1)
+      || (b.width ?? 0) - (a.width ?? 0)
+      || (b.vote_average ?? 0) - (a.vote_average ?? 0))
+    .map((a) => ({
+      chemin: a.file_path, langue: a.iso_639_1 ?? null, largeur: a.width ?? null, hauteur: a.height ?? null,
+      retenue: a.file_path === details.poster_path,
+    }));
+  // L'affiche retenue pour la France absente de la liste des images : ajoutée en tête.
+  if (details.poster_path && !affiches.some((a) => a.retenue)) {
+    affiches.unshift({ chemin: details.poster_path, langue: "fr", largeur: null, hauteur: null, retenue: true });
   }
   return affiches;
 }
 
-// Jaquette choisie par défaut : l'affiche retenue en France par TMDB, sinon la première proposée.
+// Largeur en dessous de laquelle une affiche sera moins nette que les autres (l'appli enregistre 780 pixels).
+export const LARGEUR_CONSEILLEE = 780;
+
+// Jaquette choisie par défaut : l'affiche retenue en France par TMDB, sinon la première proposée
+// (la française de meilleure résolution).
 export function afficheParDefaut(details) {
   return details.poster_path ?? affichesProposees(details)[0]?.chemin ?? null;
 }
