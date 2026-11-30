@@ -95,6 +95,7 @@ const tests = {
     egal(fiche.titre, "Dune");
     egal(fiche.titreOriginal, null);
     egal(fiche.annee, 2021);
+    egal(fiche.dateSortie, "2021-09-15");
     egal(fiche.duree, 155);
     egal(fiche.realisateurs, ["Denis Villeneuve"]);
     egal(fiche.genres, ["Science-Fiction", "Aventure"]);
@@ -129,7 +130,7 @@ const tests = {
       critique: "Superbe", dateAjout: "2026-11-30", tmdb: 438631, jaquette: "jaquette.jpg",
     };
     const { film, ajoutes } = completerFiche(ancienne, DETAILS_TMDB);
-    egal(ajoutes, ["titreAnglais", "pays", "classification", "scenaristes", "compositeurs", "slogan", "bandeAnnonce"]);
+    egal(ajoutes, ["titreAnglais", "dateSortie", "pays", "classification", "scenaristes", "compositeurs", "slogan", "bandeAnnonce"]);
     egal([film.titre, film.synopsis, film.realisateurs, film.saga, film.statut, film.critique, film.formats],
       ["Dune corrigé", "Mon synopsis", ["D. V."], null, "incontournable", "Superbe", ["4k"]]);
     egal(film.compositeurs, ["Hans Zimmer"]);
@@ -256,9 +257,11 @@ const tests = {
       film("p", { titre: "Piège de cristal", annee: 1988, saga: "Die Hard - Saga" }),
       film("t", { titre: "Titanic", annee: 1997 }),
       film("d", { titre: "Les 101 Dalmatiens", annee: 1961, saga: "Les 101 Dalmatiens (Animation) - Saga" }),
+      film("bg2", { titre: "La Bataille de Gaulle : J'écris ton nom", annee: 2026, dateSortie: "2026-06-26", saga: "La Bataille de Gaulle - Saga" }),
+      film("bg1", { titre: "La Bataille de Gaulle : L'Âge de fer", annee: 2026, dateSortie: "2026-06-03", saga: "La Bataille de Gaulle - Saga" }),
     ];
     egal(classer(films, "titre")[0].films.map((f) => f.id),
-      ["g", "h1", "h2", "h3", "h7", "d", "p", "sw4", "sw5", "sw1", "t"]);
+      ["g", "h1", "h2", "h3", "h7", "bg1", "bg2", "d", "p", "sw4", "sw5", "sw1", "t"]);
   },
 
   "Classement : titre, durée, réalisateur (un film peut être dans deux sections), statut"() {

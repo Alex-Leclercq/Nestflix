@@ -134,6 +134,7 @@ export function ficheDepuisTmdb(details, { formats = [], statut = "pas-vu", date
     titreOriginal: original && original !== titre ? original : null,
     titreAnglais: titreAnglaisTmdb(details),
     annee,
+    dateSortie: /^\d{4}-\d{2}-\d{2}$/.test(details.release_date ?? "") ? details.release_date : null,
     pays: (details.production_countries ?? []).map((p) => nomPays(p.iso_3166_1, p.name)),
     classification: classificationTmdb(details),
     duree: details.runtime > 0 ? details.runtime : null,
@@ -267,6 +268,9 @@ const comparerTitres = (a, b) => comparerTextes(a.titre, b.titre);
 // Nom d'une saga sans « - Saga » ni « (Animation) » : « Harry Potter - Saga » → « Harry Potter ».
 export const nomSaga = (saga) => String(saga ?? "").replace(/\s*-\s*saga\s*$/i, "").replace(/\s*\([^)]*\)\s*$/, "").trim();
 
+// Date de sortie pour trier : la date exacte (« 2026-06-03 ») si on l'a, sinon l'année.
+const cleSortie = (film) => film.dateSortie ?? (film.annee ? `${film.annee}-99-99` : "9999");
+
 // Tri par titre, les films d'une même saga à la suite, par ordre de sortie, rangés au nom de la saga
 // (« Harry Potter », « Star Wars »…). Une saga dont un seul film est dans la liste reste à son titre.
 export function trierParTitre(films) {
@@ -274,7 +278,7 @@ export function trierParTitre(films) {
   for (const film of films) if (film.saga) parSaga.set(film.saga, (parSaga.get(film.saga) ?? 0) + 1);
   const cle = (film) => (film.saga && parSaga.get(film.saga) > 1 ? nomSaga(film.saga) || film.titre : film.titre);
   return [...films].sort((a, b) => comparerTextes(cle(a), cle(b))
-    || (a.saga === b.saga && parSaga.get(a.saga) > 1 ? (a.annee ?? 9999) - (b.annee ?? 9999) : 0)
+    || (a.saga === b.saga && parSaga.get(a.saga) > 1 ? cleSortie(a).localeCompare(cleSortie(b)) : 0)
     || comparerTitres(a, b));
 }
 
@@ -295,7 +299,7 @@ export function classer(films, critere = "titre") {
     case "realisateur": return grouper(parTitre, (f) => f.realisateurs, "Réalisateur inconnu");
     case "genre": return grouper(parTitre, (f) => f.genres, "Sans genre");
     case "saga": return grouper(parTitre, (f) => (f.saga ? [f.saga] : []), "Hors saga",
-      (a, b) => (a.annee ?? 9999) - (b.annee ?? 9999) || comparerTitres(a, b));
+      (a, b) => cleSortie(a).localeCompare(cleSortie(b)) || comparerTitres(a, b));
     case "statut": {
       const sections = [...STATUTS].reverse().map((s) => ({
         titre: s.libelle, films: parTitre.filter((f) => lireStatut(f) === s.valeur),
@@ -347,6 +351,7 @@ export function ficheManuelle(champs, { date = dateDuJour() } = {}) {
     titreOriginal: texteOuNull(champs.titreOriginal),
     titreAnglais: null,
     annee: nombre(champs.annee),
+    dateSortie: null,
     pays: [],
     classification: null,
     duree: nombre(champs.duree),
@@ -369,7 +374,7 @@ export function ficheManuelle(champs, { date = dateDuJour() } = {}) {
 }
 
 // Champs remplis depuis TMDB : ceux que « Compléter les fiches » peut ajouter à une fiche plus ancienne.
-const CHAMPS_TMDB = ["titreOriginal", "titreAnglais", "annee", "duree", "pays", "classification", "realisateurs",
+const CHAMPS_TMDB = ["titreOriginal", "titreAnglais", "annee", "dateSortie", "duree", "pays", "classification", "realisateurs",
   "scenaristes", "compositeurs", "acteurs", "genres", "saga", "slogan", "synopsis", "bandeAnnonce"];
 
 // Ajoute à une fiche les champs qu'elle n'a pas encore, sans jamais modifier ceux qu'elle a
@@ -390,7 +395,7 @@ export function completerFiche(film, details) {
 const LISTES = ["pays", "realisateurs", "scenaristes", "compositeurs", "acteurs", "genres", "formats"];
 
 // Ordre des champs dans film.json, pour des fichiers toujours rangés de la même façon.
-const ORDRE_CHAMPS = ["id", "titre", "titreOriginal", "titreAnglais", "annee", "duree", "pays", "classification",
+const ORDRE_CHAMPS = ["id", "titre", "titreOriginal", "titreAnglais", "annee", "dateSortie", "duree", "pays", "classification",
   "realisateurs", "scenaristes", "compositeurs", "acteurs", "genres", "saga", "slogan", "synopsis", "bandeAnnonce", "formats", "statut", "critique", "dateAjout", "tmdb", "jaquette"];
 
 export function ficheEnJson(film) {
