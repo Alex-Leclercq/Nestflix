@@ -11,6 +11,7 @@
 - **Classement :** titre, durée, année, réalisateur, genre, saga, statut ou ajout récent. Par réalisateur ou par genre, les films sont rangés en sections.
 - **Au hasard :** tire un film parmi ceux affichés.
 - **Incontournables :** un onglet avec mes films préférés, ceux que je peux lancer n'importe quand.
+- **Jaquette en grand :** sur la fiche, un appui sur la jaquette l'ouvre en plein écran : zoom à deux doigts (jusqu'à ×5), double appui pour zoomer ou revenir, glisser pour se déplacer, molette sur ordinateur ; fermeture par ✕, Échap ou le geste retour du téléphone.
 - **Fiche d'un film :** jaquette, titre, année, durée, formats, genres, synopsis, réalisateur, acteurs principaux et saga. Un nom ouvre la collection filtrée sur ce nom.
 - **Mon statut :** *Pas encore vu*, *Vu* (pas envie de le revoir de sitôt), *À revoir* (bon à revoir de temps en temps) ou *Incontournable*.
 - **Ma critique :** un texte libre, enregistré sur la fiche.
