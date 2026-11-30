@@ -1,0 +1,273 @@
+// Tests des fiches de films (js/films.js) et de la synchronisation (js/synchro.js, avec un faux GitHub).
+// Ouvrir tests/test-films.html avec le serveur local.
+
+import {
+  affichesProposees, classer, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
+} from "../js/films.js";
+import { ajouter, modifier, recevoir, supprimer } from "../js/synchro.js";
+
+function egal(obtenu, attendu) {
+  const a = JSON.stringify(obtenu);
+  const b = JSON.stringify(attendu);
+  if (a !== b) throw new Error(`obtenu ${a}, attendu ${b}`);
+}
+
+const film = (id, champs = {}) => ({ id, titre: id, realisateurs: [], acteurs: [], genres: [], formats: [], ...champs });
+
+const DETAILS_TMDB = {
+  id: 438631,
+  title: "Dune",
+  original_title: "Dune",
+  release_date: "2021-09-15",
+  runtime: 155,
+  overview: "L'histoire de Paul Atreides.",
+  genres: [{ id: 878, name: "Science-Fiction" }, { id: 12, name: "Aventure" }],
+  belongs_to_collection: { name: "Dune - Saga" },
+  poster_path: "/defaut.jpg",
+  credits: {
+    crew: [{ job: "Director", name: "Denis Villeneuve" }, { job: "Producer", name: "Mary Parent" }],
+    cast: Array.from({ length: 10 }, (_, i) => ({ name: `Acteur ${i}`, character: i === 1 ? "" : `Rôle ${i}`, order: 9 - i })),
+  },
+  images: {
+    posters: [
+      { file_path: "/en.jpg", iso_639_1: "en", vote_average: 9 },
+      { file_path: "/fr-moyen.jpg", iso_639_1: "fr", vote_average: 5 },
+      { file_path: "/sans-texte.jpg", iso_639_1: null, vote_average: 7 },
+      { file_path: "/fr-top.jpg", iso_639_1: "fr", vote_average: 8 },
+      { file_path: "/de.jpg", iso_639_1: "de", vote_average: 10 },
+    ],
+  },
+};
+
+const tests = {
+  "Identifiant : titre + année, sans accents, numéroté si déjà pris"() {
+    egal(identifiant("Le Fabuleux Destin d'Amélie Poulain", 2001), "le-fabuleux-destin-d-amelie-poulain-2001");
+    egal(identifiant("Dune", 2021, new Set(["dune-2021"])), "dune-2021-2");
+    egal(identifiant("Dune", 2021, new Set(["dune-2021", "dune-2021-2"])), "dune-2021-3");
+    egal(identifiant("Les Évadés", null), "les-evades");
+    egal(identifiant("Cœur de dragon", 1996), "coeur-de-dragon-1996");
+    egal(identifiant("!!!", null), "film");
+  },
+
+  "Durée : heures et minutes"() {
+    egal(formaterDuree(80), "1 h 20");
+    egal(formaterDuree(125), "2 h 05");
+    egal(formaterDuree(120), "2 h");
+    egal(formaterDuree(45), "45 min");
+    egal(formaterDuree(null), "");
+  },
+
+  "Statut : « Pas encore vu » par défaut"() {
+    egal(lireStatut({}), "pas-vu");
+    egal(lireStatut({ statut: "inconnu" }), "pas-vu");
+    egal(lireStatut({ statut: "incontournable" }), "incontournable");
+  },
+
+  "TMDB : la fiche recopie tout ce qui sert"() {
+    const fiche = ficheDepuisTmdb(DETAILS_TMDB, { formats: ["4k"], date: "2026-11-30", jaquette: "jaquette.jpg" });
+    egal(fiche.titre, "Dune");
+    egal(fiche.titreOriginal, null);
+    egal(fiche.annee, 2021);
+    egal(fiche.duree, 155);
+    egal(fiche.realisateurs, ["Denis Villeneuve"]);
+    egal(fiche.genres, ["Science-Fiction", "Aventure"]);
+    egal(fiche.saga, "Dune - Saga");
+    egal(fiche.acteurs.length, 8);
+    egal(fiche.acteurs[0], { nom: "Acteur 9", role: "Rôle 9" });
+    egal(fiche.acteurs[7], { nom: "Acteur 2", role: "Rôle 2" });
+    egal(fiche.statut, "pas-vu");
+    egal(fiche.critique, "");
+    egal(fiche.tmdb, 438631);
+  },
+
+  "TMDB : titre original gardé seulement s'il diffère, durée 0 = inconnue"() {
+    const fiche = ficheDepuisTmdb({ title: "Les Évadés", original_title: "The Shawshank Redemption", runtime: 0, release_date: "" });
+    egal(fiche.titreOriginal, "The Shawshank Redemption");
+    egal(fiche.duree, null);
+    egal(fiche.annee, null);
+    egal(fiche.acteurs, []);
+  },
+
+  "TMDB : affiches françaises d'abord, puis sans texte, puis anglaises"() {
+    egal(affichesProposees(DETAILS_TMDB).map((a) => a.chemin),
+      ["/defaut.jpg", "/fr-top.jpg", "/fr-moyen.jpg", "/sans-texte.jpg", "/en.jpg", "/de.jpg"]);
+  },
+
+  "Recherche : titre, réalisateur, acteur, sans accents, début de mot"() {
+    const films = [
+      film("a", { titre: "Amélie", realisateurs: ["Jean-Pierre Jeunet"], acteurs: [{ nom: "Audrey Tautou" }] }),
+      film("b", { titre: "Dune", realisateurs: ["Denis Villeneuve"], acteurs: [{ nom: "Timothée Chalamet" }] }),
+    ];
+    egal(filtrer(films, { texte: "amelie" }).map((f) => f.id), ["a"]);
+    egal(filtrer(films, { texte: "chal" }).map((f) => f.id), ["b"]);
+    egal(filtrer(films, { texte: "villeneuve dune" }).map((f) => f.id), ["b"]);
+    egal(filtrer(films, { texte: "une" }).map((f) => f.id), []);
+    egal(filtrer(films, { texte: "  " }).map((f) => f.id), ["a", "b"]);
+  },
+
+  "Filtre durée : moins de 1 h 20, films sans durée écartés"() {
+    const films = [film("court", { duree: 78 }), film("pile", { duree: 80 }), film("long", { duree: 81 }), film("inconnu")];
+    egal(filtrer(films, { dureeMax: 80 }).map((f) => f.id), ["court", "pile"]);
+    egal(filtrer(films, { dureeMax: 185 }).map((f) => f.id), ["court", "pile", "long", "inconnu"]);
+  },
+
+  "Filtres statut, format et genre"() {
+    const films = [
+      film("a", { statut: "incontournable", formats: ["4k"], genres: ["Drame"] }),
+      film("b", { statut: "vu", formats: ["dvd", "bluray"], genres: ["Comédie"] }),
+      film("c", { formats: ["bluray"], genres: ["Drame", "Comédie"] }),
+    ];
+    egal(filtrer(films, { statuts: new Set(["incontournable", "pas-vu"]) }).map((f) => f.id), ["a", "c"]);
+    egal(filtrer(films, { formats: new Set(["bluray"]) }).map((f) => f.id), ["b", "c"]);
+    egal(filtrer(films, { genre: "Comédie" }).map((f) => f.id), ["b", "c"]);
+  },
+
+  "Classement : titre, durée, réalisateur (un film peut être dans deux sections), statut"() {
+    const films = [
+      film("b", { titre: "Brazil", duree: 132, realisateurs: ["Terry Gilliam"], statut: "vu" }),
+      film("a", { titre: "Alien", duree: 117, realisateurs: ["Ridley Scott"], statut: "incontournable" }),
+      film("c", { titre: "Cube", realisateurs: ["Vincenzo Natali", "Ridley Scott"] }),
+      film("d", { titre: "Dogma", duree: 90 }),
+    ];
+    egal(classer(films, "titre")[0].films.map((f) => f.id), ["a", "b", "c", "d"]);
+    egal(classer(films, "duree")[0].films.map((f) => f.id), ["d", "a", "b", "c"]);
+    egal(classer(films, "realisateur").map((s) => [s.titre, s.films.map((f) => f.id).join("")]),
+      [["Ridley Scott", "ac"], ["Terry Gilliam", "b"], ["Vincenzo Natali", "c"], ["Réalisateur inconnu", "d"]]);
+    egal(classer(films, "statut").map((s) => s.titre), ["Incontournable", "Vu", "Pas encore vu"]);
+  },
+
+  "Saisie manuelle : listes, nombres et acteurs « Nom (rôle) »"() {
+    const fiche = ficheManuelle({
+      titre: "  Mon film ", annee: "1999", duree: "abc", realisateurs: "A, B ,, ",
+      acteurs: "Jean Dupont (Le héros)\nMarie Curie\n", genres: "Drame", formats: ["dvd"],
+    }, { date: "2026-11-30" });
+    egal(fiche.titre, "Mon film");
+    egal(fiche.annee, 1999);
+    egal(fiche.duree, null);
+    egal(fiche.realisateurs, ["A", "B"]);
+    egal(fiche.acteurs, [{ nom: "Jean Dupont", role: "Le héros" }, { nom: "Marie Curie", role: null }]);
+    egal(fiche.tmdb, null);
+  },
+
+  "JSON : champs toujours dans le même ordre"() {
+    const texte = ficheEnJson({ statut: "vu", titre: "X", id: "x" });
+    egal(Object.keys(JSON.parse(texte)).slice(0, 3), ["id", "titre", "titreOriginal"]);
+    egal(texte.endsWith("}\n"), true);
+  },
+
+  async "Synchro : reçoit les fiches et les jaquettes, ignore le reste"() {
+    const { github, stockage } = fauxEnvironnement({
+      "films/dune-2021/film.json": JSON.stringify(film("dune-2021", { jaquette: "jaquette.jpg" })),
+      "films/dune-2021/jaquette.jpg": "octets",
+      "films/alien-1979/film.json": JSON.stringify(film("alien-1979")),
+      "README.md": "x",
+    });
+    const resultat = await recevoir({ github, stockage });
+    egal(resultat.change, true);
+    const films = await stockage.lireFilms();
+    egal(films.map((e) => e.id).sort(), ["alien-1979", "dune-2021"]);
+    egal(Boolean(films.find((e) => e.id === "dune-2021").jaquetteSha), true);
+    egal(films.find((e) => e.id === "alien-1979").jaquetteSha, null);
+    egal((await recevoir({ github, stockage })).change, false);
+  },
+
+  async "Synchro : un film supprimé sur GitHub disparaît du téléphone, une fiche illisible est signalée"() {
+    const { github, stockage, depot } = fauxEnvironnement({
+      "films/a/film.json": JSON.stringify(film("a")),
+      "films/b/film.json": JSON.stringify(film("b")),
+    });
+    await recevoir({ github, stockage });
+    depot.supprimer("films/a/film.json");
+    depot.ecrire("films/c/film.json", "{ pas du json");
+    const resultat = await recevoir({ github, stockage });
+    egal((await stockage.lireFilms()).map((e) => e.id), ["b"]);
+    egal(resultat.erreurs, ["c"]);
+  },
+
+  async "Ajout, modification et suppression"() {
+    const { github, stockage, depot } = fauxEnvironnement({});
+    await ajouter({ github, stockage, film: film("x", { jaquette: "jaquette.jpg" }), jaquette: new Uint8Array([1, 2]) });
+    egal(depot.existe("films/x/film.json") && depot.existe("films/x/jaquette.jpg"), true);
+    await modifier({ github, stockage, id: "x", champs: { statut: "incontournable" }, message: "m" });
+    egal(JSON.parse(depot.lire("films/x/film.json")).statut, "incontournable");
+    // Fiche modifiée depuis le PC entre-temps : la modification s'applique sur la nouvelle version.
+    depot.ecrire("films/x/film.json", ficheEnJson(film("x", { critique: "écrit sur le PC" })));
+    await modifier({ github, stockage, id: "x", champs: { statut: "vu" }, message: "m" });
+    const final = JSON.parse(depot.lire("films/x/film.json"));
+    egal([final.statut, final.critique], ["vu", "écrit sur le PC"]);
+    await supprimer({ github, stockage, id: "x" });
+    egal(depot.existe("films/x/film.json") || depot.existe("films/x/jaquette.jpg"), false);
+    egal(await stockage.lireFilm("x"), undefined);
+  },
+};
+
+// ---------- Faux GitHub et faux stockage, en mémoire ----------
+
+function fauxEnvironnement(fichiersInitiaux) {
+  const fichiers = new Map();
+  let commit = 0;
+  let compteur = 0;
+  const empreinte = () => `sha${++compteur}`;
+  const depot = {
+    ecrire(chemin, contenu) { fichiers.set(chemin, { contenu, sha: empreinte() }); commit++; },
+    supprimer(chemin) { fichiers.delete(chemin); commit++; },
+    existe: (chemin) => fichiers.has(chemin),
+    lire: (chemin) => fichiers.get(chemin)?.contenu,
+  };
+  for (const [chemin, contenu] of Object.entries(fichiersInitiaux)) depot.ecrire(chemin, contenu);
+  const parSha = (sha) => [...fichiers.values()].find((f) => f.sha === sha);
+  const conflit = () => Object.assign(new Error("Conflit"), { name: "ErreurGitHub", estConflit: true });
+
+  const github = {
+    async dernierCommit() { return `commit${commit}`; },
+    async arborescence() { return [...fichiers].map(([path, f]) => ({ path, sha: f.sha, type: "blob" })); },
+    async lireBlob(sha) { return parSha(sha).contenu; },
+    async lireFichier(chemin) { const f = fichiers.get(chemin); return f ? { texte: f.contenu, sha: f.sha } : null; },
+    async ecrireFichier(chemin, texte, sha) {
+      if ((fichiers.get(chemin)?.sha ?? null) !== (sha ?? null)) throw conflit();
+      depot.ecrire(chemin, texte);
+      return { sha: fichiers.get(chemin).sha };
+    },
+    async ecrireFichiers(liste) {
+      const empreintes = {};
+      for (const { chemin, contenu } of liste) {
+        if (contenu == null) fichiers.delete(chemin);
+        else { fichiers.set(chemin, { contenu, sha: empreinte() }); empreintes[chemin] = fichiers.get(chemin).sha; }
+      }
+      commit++;
+      return { commit: `commit${commit}`, empreintes };
+    },
+  };
+
+  const films = new Map();
+  const meta = new Map();
+  const jaquettes = new Map();
+  const stockage = {
+    lireFilms: async () => [...films.values()],
+    lireFilm: async (id) => films.get(id),
+    ecrireFilm: async (e) => { films.set(e.id, e); },
+    supprimerFilm: async (id) => { films.delete(id); },
+    lireMeta: async (cle) => meta.get(cle),
+    ecrireMeta: async (cle, valeur) => { meta.set(cle, valeur); },
+    ecrireJaquette: async (sha, octets) => { jaquettes.set(sha, octets); },
+  };
+  return { github, stockage, depot };
+}
+
+// ---------- Lancement ----------
+
+const sortie = document.getElementById("resultats");
+let reussis = 0;
+const lignes = [];
+for (const [nom, test] of Object.entries(tests)) {
+  try {
+    await test();
+    reussis++;
+    lignes.push(`✅ ${nom}`);
+  } catch (erreur) {
+    lignes.push(`❌ ${nom}\n   ${erreur.message}`);
+  }
+}
+const total = Object.keys(tests).length;
+sortie.textContent = `${reussis} / ${total} tests réussis\n\n${lignes.join("\n")}`;
+document.title = `${reussis === total ? "OK" : "ÉCHEC"} – tests Nestflix`;

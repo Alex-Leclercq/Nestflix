@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <!-- Sécurité : seuls les fichiers de l'application, l'API GitHub et TMDB (fiches et affiches) sont autorisés. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://image.tmdb.org; connect-src 'self' https://api.github.com https://api.themoviedb.org https://image.tmdb.org; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Nestflix</title>
+  <meta name="description" content="Ma collection de films, DVD, Blu-ray et 4K.">
+  <meta name="theme-color" content="#101828">
+  <meta name="color-scheme" content="dark">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icones/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icones/icone-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="entete">
+    <a class="entete__titre" href="#/">
+      <img class="entete__logo" src="icones/logo.svg" alt="" width="32" height="32">
+      Nestflix
+    </a>
+    <span class="entete__badges">
+      <a id="etat-synchro" class="entete__etat entete__etat--erreur" href="#/reglages" hidden></a>
+      <span id="etat-connexion" class="entete__etat" hidden>Hors ligne</span>
+      <a class="entete__reglages" href="#/reglages" aria-label="Réglages">
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="icone"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </a>
+    </span>
+  </header>
+
+  <main id="vue" class="vue" tabindex="-1"></main>
+
+  <nav class="navigation" aria-label="Navigation principale">
+    <a href="#/" data-route="collection">
+      <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3z M7 5v14 M17 5v14 M3 9.5h4 M3 14.5h4 M17 9.5h4 M17 14.5h4"/></svg>Collection
+    </a>
+    <a href="#/ajouter" data-route="ajouter" class="navigation__ajout" aria-label="Ajouter un film">
+      <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg>
+    </a>
+    <a href="#/incontournables" data-route="incontournables">
+      <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3l-5.5 2.9 1-6.2L3 9.6l6.2-.9z"/></svg>Incontournables
+    </a>
+  </nav>
+
+  <script src="js/app.js" type="module"></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+# Format d'une fiche film
+
+Les films sont stockés dans le dépôt **privé** `Nestflix-Films`, jamais dans ce dépôt public. Chaque film a son propre dossier dans `films/`. Le nom du dossier est l'identifiant unique du film.
+
+```
+films/
+  dune-2021/
+    film.json       ← la fiche
+    jaquette.jpg    ← la jaquette (facultative)
+```
+
+## Identifiant
+
+1. Le titre français du film, suivi de son année de sortie.
+2. En minuscules, sans accents, avec des tirets à la place des espaces et de la ponctuation.
+3. Si cet identifiant existe déjà, on ajoute `-2`, `-3`, etc.
+
+| Film | Identifiant |
+|---|---|
+| *Dune* (2021) | `dune-2021` |
+| *Dune* (1984) | `dune-1984` |
+| *Le Fabuleux Destin d'Amélie Poulain* (2001) | `le-fabuleux-destin-d-amelie-poulain-2001` |
+| *Les Évadés*, sans année connue | `les-evades` |
+
+L'identifiant ne change plus après la création, même si le titre est corrigé.
+
+## Champs de `film.json`
+
+| Champ | Type | Contenu |
+|---|---|---|
+| `id` | texte | L'identifiant, identique au nom du dossier. |
+| `titre` | texte | Titre français. **Obligatoire.** |
+| `titreOriginal` | texte ou `null` | Titre d'origine, s'il est différent. |
+| `annee` | nombre ou `null` | Année de sortie. |
+| `duree` | nombre ou `null` | Durée en **minutes**. |
+| `realisateurs` | liste de textes | Un ou plusieurs réalisateurs. |
+| `acteurs` | liste d'objets | Acteurs principaux, dans l'ordre du générique (8 au plus) : `{ "nom": "…", "role": "…" }`, `role` pouvant être `null`. |
+| `genres` | liste de textes | Genres, en français (ceux de TMDB). |
+| `saga` | texte ou `null` | Nom de la saga (« Dune - Saga »). |
+| `synopsis` | texte ou `null` | Résumé, en français. |
+| `formats` | liste | Un ou plusieurs parmi `"dvd"`, `"bluray"`, `"4k"`. |
+| `statut` | texte | `"pas-vu"`, `"vu"`, `"a-revoir"` ou `"incontournable"` (voir ci-dessous). |
+| `critique` | texte | Ma critique personnelle, vide au départ. |
+| `dateAjout` | texte | Date d'ajout à la collection, `AAAA-MM-JJ`. |
+| `tmdb` | nombre ou `null` | Numéro du film sur TMDB, pour référence. `null` pour une saisie manuelle. |
+| `jaquette` | texte ou `null` | Nom du fichier de la jaquette dans le dossier (`"jaquette.jpg"`), ou `null`. |
+
+## Statuts
+
+| Valeur | Libellé | Sens |
+|---|---|---|
+| `pas-vu` | Pas encore vu | Acheté, pas encore regardé. Statut par défaut. |
+| `vu` | Vu | Vu, pas envie de le revoir de sitôt. |
+| `a-revoir` | À revoir | Bon à revoir de temps en temps. |
+| `incontournable` | Incontournable | Mes films préférés, à lancer n'importe quand. |
+
+## Exemple
+
+```json
+{
+  "id": "dune-2021",
+  "titre": "Dune",
+  "titreOriginal": null,
+  "annee": 2021,
+  "duree": 155,
+  "realisateurs": ["Denis Villeneuve"],
+  "acteurs": [
+    { "nom": "Timothée Chalamet", "role": "Paul Atreides" },
+    { "nom": "Rebecca Ferguson", "role": "Lady Jessica" }
+  ],
+  "genres": ["Science-Fiction", "Aventure"],
+  "saga": "Dune - Saga",
+  "synopsis": "L'histoire de Paul Atreides…",
+  "formats": ["4k"],
+  "statut": "incontournable",
+  "critique": "",
+  "dateAjout": "2026-11-30",
+  "tmdb": 438631,
+  "jaquette": "jaquette.jpg"
+}
+```
+
+## D'où viennent les informations
+
+Au moment de l'ajout, l'application interroge [TMDB](https://www.themoviedb.org/) et **recopie** les informations dans la fiche, avec la jaquette choisie. Ensuite, elle ne dépend plus de TMDB : la collection s'affiche uniquement à partir des fichiers du dépôt. Un film introuvable sur TMDB se saisit à la main.

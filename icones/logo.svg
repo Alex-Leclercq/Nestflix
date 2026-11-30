@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" stroke-linecap="round" stroke-linejoin="round">
+<!-- Nestflix : version simplifiée pour les petites tailles (en-tête, favicon). -->
+<rect width="200" height="200" rx="44" fill="#1B2540"/>
+<circle cx="106" cy="65" r="38" fill="#F5EBDD"/>
+<rect x="44" y="40" width="22" height="124" rx="3" fill="#C98A4B"/>
+<rect x="134" y="40" width="22" height="124" rx="3" fill="#C98A4B"/>
+<path d="M44 40 L66 40 L156 164 L134 164 Z" fill="#E8A94B"/>
+<path d="M88 46 C85 42 85 38 87 35 C90 38 93 40 96 42 Z M124 46 C127 42 127 38 125 35 C122 38 119 40 116 42 Z" fill="#9C6A3E" stroke="#9C6A3E" stroke-width="3"/>
+<ellipse cx="106" cy="80" rx="18" ry="17" fill="#9C6A3E"/>
+<ellipse cx="106" cy="57" rx="24" ry="20" fill="#9C6A3E"/>
+<path d="M106 50 C100 42 84 44 84 57 C84 68 96 72 106 70 C116 72 128 68 128 57 C128 44 112 42 106 50 Z" fill="#EFE0C8"/>
+<circle cx="96" cy="57" r="8.5" fill="#F0A53A"/>
+<circle cx="116" cy="57" r="8.5" fill="#F0A53A"/>
+<circle cx="96" cy="57.5" r="5" fill="#3A2416"/>
+<circle cx="116" cy="57.5" r="5" fill="#3A2416"/>
+<circle cx="98.2" cy="55" r="2.4" fill="#FFFFFF"/>
+<circle cx="118.2" cy="55" r="2.4" fill="#FFFFFF"/>
+</svg>

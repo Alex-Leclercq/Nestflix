@@ -1,0 +1,1052 @@
+// Nestflix – interface de l'application : navigation entre les écrans et affichage.
+// Règle de sécurité : aucune donnée de film n'est insérée comme du HTML. Tous les éléments sont
+// construits avec el(), qui ne crée que des nœuds texte.
+
+import {
+  CLASSEMENTS, DUREE_SANS_LIMITE, FORMATS, STATUTS, affichesProposees, classer, dateDuJour, ficheDepuisTmdb,
+  ficheManuelle, filtrer, formaterDuree, genresPresents, identifiant, libelleFormat, libelleStatut, lireStatut,
+} from "./films.js";
+import { ErreurGitHub, creerClientGitHub } from "./github.js";
+import { ouvrirStockage } from "./stockage.js";
+import { ajouter, modifier, recevoir, supprimer } from "./synchro.js";
+import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
+
+const VERSION = "0.1.0";
+const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
+
+// ---------------------------------------------------------------------------
+// Construction des éléments
+// ---------------------------------------------------------------------------
+
+function el(balise, attributs = {}, ...enfants) {
+  const noeud = document.createElement(balise);
+  for (const [cle, valeur] of Object.entries(attributs ?? {})) {
+    if (valeur == null || valeur === false) continue;
+    if (cle === "classe") noeud.className = valeur;
+    else if (cle.startsWith("on") && typeof valeur === "function") noeud.addEventListener(cle.slice(2), valeur);
+    else if (cle === "valeur") noeud.value = valeur;
+    else noeud.setAttribute(cle, valeur === true ? "" : String(valeur));
+  }
+  for (const enfant of enfants.flat(Infinity)) {
+    if (enfant == null || enfant === false) continue;
+    noeud.append(enfant instanceof Node ? enfant : document.createTextNode(String(enfant)));
+  }
+  return noeud;
+}
+
+const NS = "http://www.w3.org/2000/svg";
+const ICONES = {
+  collection: "M3 5h18v14H3z M7 5v14 M17 5v14 M3 9.5h4 M3 14.5h4 M17 9.5h4 M17 14.5h4",
+  plus: "M12 5v14 M5 12h14",
+  etoile: "m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3l-5.5 2.9 1-6.2L3 9.6l6.2-.9z",
+  reglages: "M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+  retour: "M15 18l-6-6 6-6",
+  recherche: "M11 4a7 7 0 1 0 0 14 7 7 0 1 0 0-14z M20 20l-4-4",
+  filtres: "M4 6h16 M7 12h10 M10 18h4",
+  hasard: "M16 3h5v5 M4 20 21 3 M21 16v5h-5 M15 15l6 6 M4 4l5 5",
+  horloge: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18z M12 7v5l3 2",
+  coche: "M5 12.5l4.5 4.5L19 7.5",
+  revoir: "M4 12a8 8 0 1 0 2.3-5.7 M4 4v4.5h4.5",
+  poubelle: "M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3",
+  croix: "M6 6l12 12 M18 6 6 18",
+  photo: "M4 8h3l2-3h6l2 3h3v11H4z M12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7z",
+};
+
+function icone(nom, classe = "icone") {
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", classe);
+  const chemin = document.createElementNS(NS, "path");
+  chemin.setAttribute("d", ICONES[nom]);
+  svg.append(chemin);
+  return svg;
+}
+
+const lienFilm = (id) => `#/film/${encodeURIComponent(id)}`;
+
+// ---------------------------------------------------------------------------
+// État de l'application
+// ---------------------------------------------------------------------------
+
+const etat = {
+  stockage: null,
+  entrees: [], // [{ id, film, sha, jaquetteSha }]
+  github: null,
+  tmdb: null,
+  filtres: { texte: "", dureeMax: DUREE_SANS_LIMITE, statuts: new Set(), formats: new Set(), genre: null },
+  classement: "titre",
+  filtresOuverts: false,
+  defilement: new Map(),
+  synchroEnCours: null,
+  erreurSynchro: null,
+  derniereSynchro: null,
+  // Résultats de la dernière recherche TMDB, pour les retrouver au retour.
+  recherche: { texte: "", resultats: [] },
+};
+
+const vue = () => document.getElementById("vue");
+
+async function chargerReglages() {
+  const jeton = await etat.stockage.lireMeta("jetonGitHub");
+  const depot = (await etat.stockage.lireMeta("depot")) ?? DEPOT_PAR_DEFAUT;
+  const cle = await etat.stockage.lireMeta("cleTmdb");
+  etat.github = jeton ? creerClientGitHub({ proprietaire: depot.proprietaire, depot: depot.nom, jeton }) : null;
+  etat.tmdb = cle ? creerClientTmdb({ cle }) : null;
+}
+
+async function rechargerFilms() {
+  etat.entrees = await etat.stockage.lireFilms();
+}
+
+const filmsSeuls = () => etat.entrees.map((e) => e.film);
+const entreeDe = (id) => etat.entrees.find((e) => e.id === id);
+
+// ---------------------------------------------------------------------------
+// Messages et état de la synchronisation
+// ---------------------------------------------------------------------------
+
+let minuteurMessage = null;
+function annoncer(texte, { erreur = false } = {}) {
+  let toast = document.getElementById("toast");
+  if (!toast) {
+    toast = el("div", { id: "toast", classe: "toast", role: "status", "aria-live": "polite" });
+    document.body.append(toast);
+  }
+  toast.textContent = texte;
+  toast.classList.toggle("toast--erreur", erreur);
+  toast.classList.add("toast--visible");
+  clearTimeout(minuteurMessage);
+  minuteurMessage = setTimeout(() => toast.classList.remove("toast--visible"), erreur ? 5000 : 2800);
+}
+
+function messageErreur(erreur) {
+  if (erreur?.statut === 0 || !navigator.onLine) return "Pas de connexion : réessaie quand le téléphone est en ligne.";
+  return erreur?.message ?? "Une erreur est survenue.";
+}
+
+function majBadges() {
+  const badge = document.getElementById("etat-synchro");
+  badge.hidden = !etat.erreurSynchro;
+  badge.textContent = etat.erreurSynchro ? "Synchro en erreur" : "";
+  document.getElementById("etat-connexion").hidden = navigator.onLine;
+}
+
+async function synchroniser({ forcer = false, silencieux = true } = {}) {
+  if (!etat.github || !navigator.onLine) return;
+  if (etat.synchroEnCours) return etat.synchroEnCours;
+  etat.synchroEnCours = (async () => {
+    try {
+      const { change, erreurs } = await recevoir({ github: etat.github, stockage: etat.stockage, forcer });
+      etat.erreurSynchro = null;
+      etat.derniereSynchro = new Date();
+      if (change) {
+        await rechargerFilms();
+        rafraichirSiListe();
+      }
+      if (erreurs.length) annoncer(`Fiches illisibles ignorées : ${erreurs.join(", ")}`, { erreur: true });
+      else if (!silencieux) annoncer(change ? "Collection à jour." : "Rien de nouveau.");
+      chargerJaquettesManquantes();
+    } catch (erreur) {
+      etat.erreurSynchro = messageErreur(erreur);
+      if (!silencieux) annoncer(etat.erreurSynchro, { erreur: true });
+    } finally {
+      etat.synchroEnCours = null;
+      majBadges();
+    }
+  })();
+  return etat.synchroEnCours;
+}
+
+// ---------------------------------------------------------------------------
+// Jaquettes : gardées sur le téléphone, téléchargées depuis GitHub au besoin (trois à la fois)
+// ---------------------------------------------------------------------------
+
+const urlsJaquettes = new Map(); // sha → URL locale (blob:)
+const enTelechargement = new Map(); // sha → promesse
+let telechargementsActifs = 0;
+const fileTelechargements = [];
+
+function typeImage(nom) {
+  if (/\.png$/i.test(nom ?? "")) return "image/png";
+  if (/\.webp$/i.test(nom ?? "")) return "image/webp";
+  return "image/jpeg";
+}
+
+function limiter(action) {
+  return new Promise((resoudre, rejeter) => {
+    const lancer = async () => {
+      telechargementsActifs++;
+      try { resoudre(await action()); } catch (e) { rejeter(e); } finally {
+        telechargementsActifs--;
+        fileTelechargements.shift()?.();
+      }
+    };
+    if (telechargementsActifs < 3) lancer(); else fileTelechargements.push(lancer);
+  });
+}
+
+async function urlJaquette(entree) {
+  const sha = entree.jaquetteSha;
+  if (!sha) return null;
+  if (urlsJaquettes.has(sha)) return urlsJaquettes.get(sha);
+  if (!enTelechargement.has(sha)) {
+    enTelechargement.set(sha, (async () => {
+      let octets = await etat.stockage.lireJaquette(sha);
+      if (!octets && etat.github && navigator.onLine) {
+        octets = await limiter(() => etat.github.lireBlobBinaire(sha));
+        await etat.stockage.ecrireJaquette(sha, octets);
+      }
+      if (!octets) return null;
+      const url = URL.createObjectURL(new Blob([octets], { type: typeImage(entree.film.jaquette) }));
+      urlsJaquettes.set(sha, url);
+      return url;
+    })().finally(() => enTelechargement.delete(sha)));
+  }
+  return enTelechargement.get(sha).catch(() => null);
+}
+
+function chargerJaquettesManquantes() {
+  for (const entree of etat.entrees) urlJaquette(entree);
+}
+
+// Jaquette d'un film : un cadre avec le titre, remplacé par l'image dès qu'elle est prête.
+function jaquette(entree, classe = "jaquette") {
+  const cadre = el("div", { classe: `${classe} jaquette--vide` },
+    el("span", { classe: "jaquette__titre" }, entree.film.titre));
+  const url = urlsJaquettes.get(entree.jaquetteSha);
+  const poser = (adresse) => {
+    if (!adresse) return;
+    const image = el("img", { src: adresse, alt: "", decoding: "async" });
+    cadre.replaceChildren(image);
+    cadre.classList.remove("jaquette--vide");
+  };
+  if (url) poser(url);
+  else if (entree.jaquetteSha) urlJaquette(entree).then(poser);
+  return cadre;
+}
+
+// ---------------------------------------------------------------------------
+// Navigation
+// ---------------------------------------------------------------------------
+
+let routeAffichee = null;
+
+function routeActuelle() {
+  const morceaux = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  return { nom: morceaux[0] || "collection", parametre: morceaux[1] ?? null };
+}
+
+async function afficher() {
+  if (routeAffichee) etat.defilement.set(routeAffichee, window.scrollY);
+  const route = routeActuelle();
+  routeAffichee = location.hash || "#/";
+  document.querySelectorAll(".navigation a").forEach((lien) => {
+    const actif = lien.dataset.route === route.nom || (route.nom === "collection" && lien.dataset.route === "collection");
+    if (actif) lien.setAttribute("aria-current", "page"); else lien.removeAttribute("aria-current");
+  });
+  const pleinEcran = route.nom === "film";
+  document.body.classList.toggle("plein-ecran", pleinEcran);
+
+  const contenu = vue();
+  contenu.replaceChildren();
+  switch (route.nom) {
+    case "film": contenu.append(ecranFilm(route.parametre)); break;
+    case "ajouter":
+      contenu.append(route.parametre ? ecranAjoutTmdb(route.parametre) : ecranRecherche());
+      break;
+    case "saisie": contenu.append(ecranSaisieManuelle()); break;
+    case "reglages": contenu.append(ecranReglages()); break;
+    case "incontournables": contenu.append(ecranCollection({ incontournables: true })); break;
+    default: contenu.append(ecranCollection());
+  }
+  const position = etat.defilement.get(routeAffichee) ?? 0;
+  requestAnimationFrame(() => window.scrollTo(0, position));
+}
+
+function rafraichirSiListe() {
+  const { nom } = routeActuelle();
+  if (nom === "collection" || nom === "incontournables" || nom === "film") {
+    const position = window.scrollY;
+    routeAffichee = null;
+    afficher().then(() => requestAnimationFrame(() => window.scrollTo(0, position)));
+  }
+}
+
+// Retour à l'écran précédent de l'application, ou à la collection.
+let profondeur = 0;
+window.addEventListener("hashchange", () => { profondeur++; });
+function revenir() {
+  if (profondeur > 0 && history.length > 1) history.back();
+  else location.hash = "#/";
+}
+
+// ---------------------------------------------------------------------------
+// Écran : la collection (et les incontournables)
+// ---------------------------------------------------------------------------
+
+function ecranCollection({ incontournables = false } = {}) {
+  const page = el("section", { classe: "page" });
+  const f = etat.filtres;
+
+  if (!etat.github) {
+    page.append(el("div", { classe: "carte-info" },
+      el("h2", {}, "Bienvenue dans Nestflix"),
+      el("p", {}, "Pour afficher ta collection, connecte l'application à ton dépôt de films GitHub."),
+      el("a", { classe: "bouton bouton--principal", href: "#/reglages" }, "Ouvrir les réglages")));
+  }
+
+  // Barre de recherche et de filtres, figée en haut pendant le défilement.
+  const champ = el("input", {
+    type: "search", classe: "recherche__champ", placeholder: "Titre, réalisateur, acteur, genre…",
+    "aria-label": "Rechercher un film", valeur: f.texte, enterkeyhint: "search",
+  });
+  const libelleDuree = el("span", { classe: "duree__valeur" });
+  const curseur = el("input", {
+    type: "range", classe: "duree__curseur", min: 60, max: DUREE_SANS_LIMITE, step: 5,
+    valeur: String(f.dureeMax), "aria-label": "Durée maximale",
+  });
+  const majLibelleDuree = () => {
+    libelleDuree.textContent = f.dureeMax >= DUREE_SANS_LIMITE ? "Toutes les durées" : `Moins de ${formaterDuree(f.dureeMax)}`;
+    libelleDuree.classList.toggle("duree__valeur--active", f.dureeMax < DUREE_SANS_LIMITE);
+  };
+  majLibelleDuree();
+
+  const boutonFiltres = el("button", { type: "button", classe: "bouton-filtres", "aria-expanded": String(etat.filtresOuverts) },
+    icone("filtres"), "Filtres", el("span", { classe: "bouton-filtres__nombre" }));
+  const selectClassement = el("select", { classe: "classement", "aria-label": "Classer par" },
+    CLASSEMENTS.map((c) => el("option", { value: c.valeur, selected: c.valeur === etat.classement }, c.libelle)));
+  const panneau = el("div", { classe: "panneau-filtres", hidden: !etat.filtresOuverts });
+
+  const barre = el("div", { classe: "barre-outils" },
+    el("label", { classe: "recherche" }, icone("recherche"), champ),
+    el("div", { classe: "duree" }, icone("horloge"), libelleDuree, curseur),
+    el("div", { classe: "barre-outils__ligne" }, boutonFiltres,
+      el("label", { classe: "classement__libelle" }, "Classer par", selectClassement)),
+    panneau);
+
+  const compteur = el("p", { classe: "compteur" });
+  const boutonHasard = el("button", { type: "button", classe: "bouton-hasard" }, icone("hasard"), "Au hasard");
+  const resultats = el("div", { classe: "resultats" });
+  page.append(barre, el("div", { classe: "compteur-ligne" }, compteur, boutonHasard), resultats);
+
+  // Filtres du panneau : statuts (sauf pour les incontournables), formats, genre.
+  const pastille = (libelle, actif, action) => el("button", {
+    type: "button", classe: "pastille", "aria-pressed": String(actif),
+    onclick: (evenement) => {
+      action();
+      evenement.currentTarget.setAttribute("aria-pressed", evenement.currentTarget.getAttribute("aria-pressed") !== "true" ? "true" : "false");
+      majResultats();
+    },
+  }, libelle);
+  const basculer = (ensemble, valeur) => (ensemble.has(valeur) ? ensemble.delete(valeur) : ensemble.add(valeur));
+
+  function construirePanneau() {
+    const genres = genresPresents(filmsSeuls());
+    panneau.replaceChildren(
+      incontournables ? null : el("fieldset", { classe: "groupe-filtres" }, el("legend", {}, "Statut"),
+        el("div", { classe: "pastilles" }, STATUTS.map((s) =>
+          pastille(s.libelle, f.statuts.has(s.valeur), () => basculer(f.statuts, s.valeur))))),
+      el("fieldset", { classe: "groupe-filtres" }, el("legend", {}, "Format"),
+        el("div", { classe: "pastilles" }, FORMATS.map((x) =>
+          pastille(x.libelle, f.formats.has(x.valeur), () => basculer(f.formats, x.valeur))))),
+      el("label", { classe: "groupe-filtres" }, el("span", { classe: "groupe-filtres__titre" }, "Genre"),
+        el("select", {
+          classe: "champ", onchange: (e) => { f.genre = e.target.value || null; majResultats(); },
+        }, el("option", { value: "" }, "Tous les genres"),
+        genres.map((g) => el("option", { value: g, selected: g === f.genre }, g)))),
+      el("button", {
+        type: "button", classe: "bouton bouton--discret",
+        onclick: () => {
+          f.statuts.clear(); f.formats.clear(); f.genre = null; f.texte = ""; f.dureeMax = DUREE_SANS_LIMITE;
+          champ.value = ""; curseur.value = String(DUREE_SANS_LIMITE); majLibelleDuree();
+          construirePanneau(); majResultats();
+        },
+      }, "Tout effacer"));
+  }
+  construirePanneau();
+
+  let derniereListe = [];
+  function majResultats() {
+    const tous = filmsSeuls();
+    const base = incontournables ? tous.filter((film) => lireStatut(film) === "incontournable") : tous;
+    const trouves = filtrer(base, incontournables ? { ...f, statuts: new Set() } : f);
+    derniereListe = trouves;
+    const actifs = (incontournables ? 0 : f.statuts.size) + f.formats.size + (f.genre ? 1 : 0);
+    boutonFiltres.querySelector(".bouton-filtres__nombre").textContent = actifs ? String(actifs) : "";
+    boutonFiltres.classList.toggle("bouton-filtres--actif", actifs > 0);
+    const nom = incontournables ? "incontournable" : "film";
+    compteur.textContent = trouves.length === base.length
+      ? `${base.length} ${nom}${base.length > 1 ? "s" : ""}`
+      : `${trouves.length} sur ${base.length} ${nom}${base.length > 1 ? "s" : ""}`;
+    boutonHasard.disabled = !trouves.length;
+
+    resultats.replaceChildren();
+    if (!base.length) {
+      resultats.append(el("p", { classe: "vide" }, incontournables
+        ? "Aucun incontournable pour l'instant. Sur la fiche d'un film, choisis le statut « Incontournable »."
+        : etat.github ? "Ta collection est vide. Ajoute ton premier film avec le bouton +." : ""));
+      return;
+    }
+    if (!trouves.length) {
+      resultats.append(el("p", { classe: "vide" }, "Aucun film ne correspond. Essaie une durée plus longue ou moins de filtres."));
+      return;
+    }
+    for (const section of classer(trouves, etat.classement)) {
+      if (section.titre) {
+        resultats.append(el("h2", { classe: "section-titre" }, section.titre,
+          el("span", { classe: "section-titre__nombre" }, String(section.films.length))));
+      }
+      resultats.append(el("div", { classe: "grille" }, section.films.map((film) => carteFilm(entreeDe(film.id)))));
+    }
+  }
+
+  let minuteur = null;
+  champ.addEventListener("input", () => {
+    clearTimeout(minuteur);
+    minuteur = setTimeout(() => { f.texte = champ.value; majResultats(); }, 150);
+  });
+  curseur.addEventListener("input", () => { f.dureeMax = Number(curseur.value); majLibelleDuree(); majResultats(); });
+  selectClassement.addEventListener("change", () => { etat.classement = selectClassement.value; majResultats(); });
+  boutonFiltres.addEventListener("click", () => {
+    etat.filtresOuverts = !etat.filtresOuverts;
+    panneau.hidden = !etat.filtresOuverts;
+    boutonFiltres.setAttribute("aria-expanded", String(etat.filtresOuverts));
+  });
+  boutonHasard.addEventListener("click", () => {
+    if (!derniereListe.length) return;
+    const film = derniereListe[Math.floor(Math.random() * derniereListe.length)];
+    location.hash = lienFilm(film.id);
+  });
+  // Faire défiler la liste ferme le clavier.
+  window.addEventListener("scroll", () => { if (document.activeElement === champ) champ.blur(); }, { passive: true, once: true });
+
+  majResultats();
+  return page;
+}
+
+const BADGES_STATUT = { incontournable: "etoile", "a-revoir": "revoir", vu: "coche" };
+
+function carteFilm(entree) {
+  const { film } = entree;
+  const statut = lireStatut(film);
+  const infos = [formaterDuree(film.duree), film.annee].filter(Boolean).join(" · ");
+  return el("a", { classe: "carte", href: lienFilm(film.id) },
+    el("div", { classe: "carte__visuel" },
+      jaquette(entree),
+      BADGES_STATUT[statut]
+        ? el("span", { classe: `badge-statut badge-statut--${statut}`, title: libelleStatut(statut) },
+          icone(BADGES_STATUT[statut]), el("span", { classe: "visuellement-cache" }, libelleStatut(statut)))
+        : null),
+    el("span", { classe: "carte__titre" }, film.titre),
+    infos ? el("span", { classe: "carte__infos" }, infos) : null);
+}
+
+// ---------------------------------------------------------------------------
+// Écran : la fiche d'un film
+// ---------------------------------------------------------------------------
+
+function boutonRetour() {
+  return el("button", { type: "button", classe: "bouton-rond", "aria-label": "Retour", onclick: revenir }, icone("retour"));
+}
+
+// Un nom (réalisateur, acteur, saga) ouvre la collection filtrée sur ce nom.
+function lienRecherche(texte, classe = "lien-nom") {
+  return el("button", {
+    type: "button", classe,
+    onclick: () => {
+      Object.assign(etat.filtres, { texte, dureeMax: DUREE_SANS_LIMITE, genre: null });
+      etat.filtres.statuts.clear(); etat.filtres.formats.clear();
+      etat.defilement.set("#/", 0);
+      location.hash = "#/";
+    },
+  }, texte);
+}
+
+function ecranFilm(id) {
+  const entree = entreeDe(id);
+  const page = el("article", { classe: "page page--film" });
+  if (!entree) {
+    page.append(el("div", { classe: "barre-film" }, boutonRetour()),
+      el("p", { classe: "vide" }, "Ce film n'est plus dans la collection."));
+    return page;
+  }
+  const { film } = entree;
+  const infos = [film.annee, formaterDuree(film.duree)].filter(Boolean);
+
+  // Statut : quatre boutons, l'actuel est coché.
+  const boutonsStatut = STATUTS.map((s) => el("button", {
+    type: "button", classe: `statut statut--${s.valeur}`, "aria-pressed": String(lireStatut(film) === s.valeur),
+    onclick: () => changerStatut(s.valeur),
+  }, s.libelle));
+  async function changerStatut(valeur) {
+    if (lireStatut(entreeDe(id).film) === valeur) return;
+    if (!pretPourEcrire()) return;
+    boutonsStatut.forEach((b) => { b.disabled = true; });
+    try {
+      await modifier({
+        github: etat.github, stockage: etat.stockage, id, champs: { statut: valeur },
+        message: `Statut : ${film.titre} → ${libelleStatut(valeur)}`,
+      });
+      await rechargerFilms();
+      boutonsStatut.forEach((b, i) => b.setAttribute("aria-pressed", String(STATUTS[i].valeur === valeur)));
+      annoncer(`Statut : ${libelleStatut(valeur)}`);
+    } catch (erreur) {
+      annoncer(messageErreur(erreur), { erreur: true });
+    } finally {
+      boutonsStatut.forEach((b) => { b.disabled = false; });
+    }
+  }
+
+  // Critique : enregistrée sur demande.
+  const zoneCritique = el("textarea", {
+    classe: "champ critique__texte", rows: 5, placeholder: "Ce que j'en ai pensé…", "aria-label": "Ma critique",
+    valeur: film.critique ?? "",
+  });
+  const boutonCritique = el("button", { type: "button", classe: "bouton bouton--principal", disabled: true }, "Enregistrer");
+  zoneCritique.addEventListener("input", () => {
+    boutonCritique.disabled = zoneCritique.value === (entreeDe(id).film.critique ?? "");
+  });
+  boutonCritique.addEventListener("click", async () => {
+    if (!pretPourEcrire()) return;
+    boutonCritique.disabled = true;
+    try {
+      await modifier({
+        github: etat.github, stockage: etat.stockage, id, champs: { critique: zoneCritique.value.trim() },
+        message: `Critique : ${film.titre}`,
+      });
+      await rechargerFilms();
+      zoneCritique.value = entreeDe(id).film.critique;
+      annoncer("Critique enregistrée.");
+    } catch (erreur) {
+      boutonCritique.disabled = false;
+      annoncer(messageErreur(erreur), { erreur: true });
+    }
+  });
+
+  const boutonSupprimer = el("button", { type: "button", classe: "bouton bouton--danger" }, icone("poubelle"), "Retirer de ma collection");
+  boutonSupprimer.addEventListener("click", async () => {
+    if (!pretPourEcrire()) return;
+    if (!confirm(`Retirer « ${film.titre} » de ta collection ? Sa fiche, ta critique et sa jaquette seront supprimées.`)) return;
+    boutonSupprimer.disabled = true;
+    try {
+      await supprimer({ github: etat.github, stockage: etat.stockage, id });
+      await rechargerFilms();
+      annoncer(`« ${film.titre} » retiré de la collection.`);
+      revenir();
+    } catch (erreur) {
+      boutonSupprimer.disabled = false;
+      annoncer(messageErreur(erreur), { erreur: true });
+    }
+  });
+
+  const dateAjout = film.dateAjout ? new Date(`${film.dateAjout}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : null;
+
+  page.append(
+    el("div", { classe: "barre-film" }, boutonRetour()),
+    el("div", { classe: "film-haut" },
+      jaquette(entree, "jaquette jaquette--grande"),
+      el("div", { classe: "film-haut__infos" },
+        el("h1", { classe: "film-titre" }, film.titre),
+        film.titreOriginal ? el("p", { classe: "film-original" }, film.titreOriginal) : null,
+        infos.length ? el("p", { classe: "film-infos" }, infos.join(" · ")) : null,
+        film.formats?.length ? el("div", { classe: "etiquettes" },
+          film.formats.map((x) => el("span", { classe: `etiquette etiquette--${x}` }, libelleFormat(x)))) : null,
+        film.genres?.length ? el("p", { classe: "film-genres" }, film.genres.join(", ")) : null)),
+    el("section", { classe: "bloc" },
+      el("h2", { classe: "bloc__titre" }, "Mon statut"),
+      el("div", { classe: "statuts", role: "group", "aria-label": "Statut" }, boutonsStatut)),
+    film.synopsis ? el("section", { classe: "bloc" },
+      el("h2", { classe: "bloc__titre" }, "Synopsis"), el("p", { classe: "synopsis" }, film.synopsis)) : null,
+    film.realisateurs?.length ? el("section", { classe: "bloc" },
+      el("h2", { classe: "bloc__titre" }, film.realisateurs.length > 1 ? "Réalisateurs" : "Réalisateur"),
+      el("div", { classe: "noms" }, film.realisateurs.map((nom) => lienRecherche(nom)))) : null,
+    film.acteurs?.length ? el("section", { classe: "bloc" },
+      el("h2", { classe: "bloc__titre" }, "Acteurs principaux"),
+      el("ul", { classe: "acteurs" }, film.acteurs.map((a) => el("li", {},
+        lienRecherche(a.nom), a.role ? el("span", { classe: "acteurs__role" }, a.role) : null)))) : null,
+    film.saga ? el("section", { classe: "bloc" },
+      el("h2", { classe: "bloc__titre" }, "Saga"), el("div", { classe: "noms" }, lienRecherche(film.saga))) : null,
+    el("section", { classe: "bloc" },
+      el("h2", { classe: "bloc__titre" }, "Ma critique"), zoneCritique,
+      el("div", { classe: "bloc__actions" }, boutonCritique)),
+    el("footer", { classe: "film-pied" },
+      dateAjout ? el("p", {}, `Ajouté le ${dateAjout}`) : null,
+      boutonSupprimer));
+  return page;
+}
+
+function pretPourEcrire() {
+  if (!etat.github) {
+    annoncer("Connecte d'abord l'application à GitHub dans les Réglages.", { erreur: true });
+    return false;
+  }
+  if (!navigator.onLine) {
+    annoncer("Pas de connexion : la modification n'a pas été faite.", { erreur: true });
+    return false;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Écran : ajouter un film (recherche TMDB)
+// ---------------------------------------------------------------------------
+
+function enteteSimple(titre) {
+  return el("div", { classe: "entete-page" }, el("h1", { classe: "entete-page__titre" }, titre));
+}
+
+function ecranRecherche() {
+  const page = el("section", { classe: "page" }, enteteSimple("Ajouter un film"));
+  const lienManuel = el("p", { classe: "lien-manuel" }, "Film introuvable ? ",
+    el("a", { href: "#/saisie" }, "Le saisir à la main"));
+
+  if (!etat.tmdb) {
+    page.append(el("div", { classe: "carte-info" },
+      el("p", {}, "Pour retrouver les films automatiquement, enregistre ta clé TMDB dans les réglages."),
+      el("a", { classe: "bouton bouton--principal", href: "#/reglages" }, "Ouvrir les réglages")), lienManuel);
+    return page;
+  }
+
+  const champ = el("input", {
+    type: "search", classe: "recherche__champ", placeholder: "Titre du film", "aria-label": "Titre du film",
+    valeur: etat.recherche.texte, enterkeyhint: "search", autocomplete: "off",
+  });
+  const liste = el("ul", { classe: "resultats-tmdb" });
+  const etatRecherche = el("p", { classe: "vide", hidden: true });
+  page.append(el("label", { classe: "recherche recherche--seule" }, icone("recherche"), champ), etatRecherche, liste, lienManuel);
+
+  const dejaPresents = new Map(filmsSeuls().filter((f) => f.tmdb).map((f) => [f.tmdb, f.id]));
+
+  function afficherResultats(resultats) {
+    liste.replaceChildren(...resultats.slice(0, 20).map((r) => {
+      const annee = (r.release_date ?? "").slice(0, 4);
+      const present = dejaPresents.get(r.id);
+      return el("li", {}, el("a", { classe: "resultat", href: present ? lienFilm(present) : `#/ajouter/${r.id}` },
+        r.poster_path
+          ? el("img", { classe: "resultat__affiche", src: urlImage(r.poster_path, "w154"), alt: "", loading: "lazy" })
+          : el("span", { classe: "resultat__affiche resultat__affiche--vide" }),
+        el("span", { classe: "resultat__textes" },
+          el("span", { classe: "resultat__titre" }, r.title || r.original_title),
+          el("span", { classe: "resultat__infos" }, [annee, r.original_title !== r.title ? r.original_title : null].filter(Boolean).join(" · ")),
+          present ? el("span", { classe: "resultat__deja" }, "Déjà dans ta collection") : null)));
+    }));
+  }
+
+  let minuteur = null;
+  let numero = 0;
+  async function chercher() {
+    const texte = champ.value.trim();
+    etat.recherche.texte = champ.value;
+    if (texte.length < 2) {
+      liste.replaceChildren(); etatRecherche.hidden = true; etat.recherche.resultats = [];
+      return;
+    }
+    const ceNumero = ++numero;
+    etatRecherche.hidden = false;
+    etatRecherche.textContent = "Recherche…";
+    try {
+      const resultats = await etat.tmdb.rechercher(texte);
+      if (ceNumero !== numero) return;
+      etat.recherche.resultats = resultats;
+      etatRecherche.hidden = resultats.length > 0;
+      etatRecherche.textContent = "Aucun film trouvé sur TMDB.";
+      afficherResultats(resultats);
+    } catch (erreur) {
+      if (ceNumero !== numero) return;
+      etatRecherche.textContent = messageErreur(erreur);
+    }
+  }
+  champ.addEventListener("input", () => { clearTimeout(minuteur); minuteur = setTimeout(chercher, 350); });
+  champ.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(minuteur); chercher(); champ.blur(); } });
+
+  if (etat.recherche.resultats.length) afficherResultats(etat.recherche.resultats);
+  else requestAnimationFrame(() => champ.focus());
+  return page;
+}
+
+// Choix des formats et du statut, communs à l'ajout depuis TMDB et à la saisie manuelle.
+function choixFormatsEtStatut() {
+  const choix = { formats: new Set(), statut: "pas-vu" };
+  const pastillesFormats = FORMATS.map((x) => el("button", {
+    type: "button", classe: "pastille", "aria-pressed": "false",
+    onclick: (e) => {
+      if (choix.formats.has(x.valeur)) choix.formats.delete(x.valeur); else choix.formats.add(x.valeur);
+      e.currentTarget.setAttribute("aria-pressed", String(choix.formats.has(x.valeur)));
+      choix.siChange?.();
+    },
+  }, x.libelle));
+  const pastillesStatut = STATUTS.map((s) => el("button", {
+    type: "button", classe: "pastille", "aria-pressed": String(s.valeur === choix.statut),
+    onclick: () => {
+      choix.statut = s.valeur;
+      pastillesStatut.forEach((p, i) => p.setAttribute("aria-pressed", String(STATUTS[i].valeur === s.valeur)));
+    },
+  }, s.libelle));
+  choix.elements = [
+    el("fieldset", { classe: "groupe-filtres" }, el("legend", {}, "Mon exemplaire"), el("div", { classe: "pastilles" }, pastillesFormats)),
+    el("fieldset", { classe: "groupe-filtres" }, el("legend", {}, "Statut"), el("div", { classe: "pastilles" }, pastillesStatut)),
+  ];
+  return choix;
+}
+
+function ecranAjoutTmdb(idTmdb) {
+  const page = el("section", { classe: "page" },
+    el("div", { classe: "barre-film barre-film--fixe" }, boutonRetour()),
+    el("p", { classe: "vide" }, "Chargement de la fiche…"));
+  if (!etat.tmdb) {
+    location.hash = "#/ajouter";
+    return page;
+  }
+  (async () => {
+    let details;
+    try {
+      details = await etat.tmdb.details(idTmdb);
+    } catch (erreur) {
+      page.lastChild.textContent = messageErreur(erreur);
+      return;
+    }
+    const apercu = ficheDepuisTmdb(details);
+    const affiches = affichesProposees(details).slice(0, 18);
+    let afficheChoisie = affiches[0]?.chemin ?? null;
+
+    const vignettes = affiches.map((a) => el("button", {
+      type: "button", classe: "choix-affiche", "aria-pressed": String(a.chemin === afficheChoisie),
+      "aria-label": `Affiche ${a.langue === "fr" ? "française" : a.langue === null ? "sans texte" : a.langue === "en" ? "anglaise" : ""}`.trim(),
+      onclick: () => {
+        afficheChoisie = a.chemin;
+        vignettes.forEach((v, i) => v.setAttribute("aria-pressed", String(affiches[i].chemin === afficheChoisie)));
+      },
+    }, el("img", { src: urlImage(a.chemin, "w185"), alt: "", loading: "lazy" })));
+    const sansJaquette = el("button", {
+      type: "button", classe: "choix-affiche choix-affiche--aucune", "aria-pressed": String(!afficheChoisie),
+      onclick: () => {
+        afficheChoisie = null;
+        vignettes.forEach((v) => v.setAttribute("aria-pressed", "false"));
+        sansJaquette.setAttribute("aria-pressed", "true");
+      },
+    }, "Sans jaquette");
+    vignettes.forEach((v) => v.addEventListener("click", () => sansJaquette.setAttribute("aria-pressed", "false")));
+
+    const choix = choixFormatsEtStatut();
+    const boutonAjouter = el("button", { type: "button", classe: "bouton bouton--principal bouton--large", disabled: true }, "Ajouter à ma collection");
+    const aide = el("p", { classe: "aide" }, "Choisis au moins un format.");
+    choix.siChange = () => { boutonAjouter.disabled = !choix.formats.size; aide.hidden = choix.formats.size > 0; };
+
+    boutonAjouter.addEventListener("click", async () => {
+      if (!pretPourEcrire()) return;
+      boutonAjouter.disabled = true;
+      boutonAjouter.textContent = "Ajout en cours…";
+      try {
+        await synchroniser();
+        const existants = new Set(etat.entrees.map((e) => e.id));
+        const id = identifiant(apercu.titre, apercu.annee, existants);
+        const octets = afficheChoisie ? await telechargerAffiche(afficheChoisie) : null;
+        const film = {
+          id,
+          ...ficheDepuisTmdb(details, {
+            formats: FORMATS.map((x) => x.valeur).filter((v) => choix.formats.has(v)),
+            statut: choix.statut, date: dateDuJour(), jaquette: octets ? "jaquette.jpg" : null,
+          }),
+        };
+        await ajouter({ github: etat.github, stockage: etat.stockage, film, jaquette: octets });
+        await rechargerFilms();
+        etat.recherche = { texte: "", resultats: [] };
+        annoncer(`« ${film.titre} » ajouté à ta collection.`);
+        location.replace(lienFilm(id));
+      } catch (erreur) {
+        boutonAjouter.disabled = false;
+        boutonAjouter.textContent = "Ajouter à ma collection";
+        annoncer(messageErreur(erreur), { erreur: true });
+      }
+    });
+
+    const infos = [apercu.annee, formaterDuree(apercu.duree), apercu.realisateurs.join(", ")].filter(Boolean).join(" · ");
+    page.lastChild.remove();
+    page.append(
+      el("h1", { classe: "film-titre" }, apercu.titre),
+      apercu.titreOriginal ? el("p", { classe: "film-original" }, apercu.titreOriginal) : null,
+      infos ? el("p", { classe: "film-infos" }, infos) : null,
+      el("fieldset", { classe: "groupe-filtres" }, el("legend", {}, "Jaquette"),
+        affiches.length ? el("p", { classe: "aide" }, "Choisis celle qui ressemble le plus à ton boîtier.") : null,
+        el("div", { classe: "grille-affiches" }, vignettes, sansJaquette)),
+      ...choix.elements, aide, boutonAjouter);
+  })();
+  return page;
+}
+
+// ---------------------------------------------------------------------------
+// Écran : saisie manuelle (film introuvable sur TMDB, ou TMDB indisponible)
+// ---------------------------------------------------------------------------
+
+// Réduit une photo (JPEG, 1 000 px au plus sur le grand côté).
+async function reduireImage(fichier, cote = 1000) {
+  const image = await createImageBitmap(fichier);
+  const echelle = Math.min(1, cote / Math.max(image.width, image.height));
+  const toile = document.createElement("canvas");
+  toile.width = Math.round(image.width * echelle);
+  toile.height = Math.round(image.height * echelle);
+  toile.getContext("2d").drawImage(image, 0, 0, toile.width, toile.height);
+  image.close?.();
+  const blob = await new Promise((resoudre) => toile.toBlob(resoudre, "image/jpeg", 0.86));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+function ecranSaisieManuelle() {
+  const champ = (nom, libelle, attributs = {}, balise = "input") => {
+    const saisie = el(balise, { classe: "champ", name: nom, id: `saisie-${nom}`, ...attributs });
+    return { saisie, bloc: el("div", { classe: "formulaire__ligne" }, el("label", { for: `saisie-${nom}` }, libelle), saisie) };
+  };
+  const champs = {
+    titre: champ("titre", "Titre *", { required: true, autocomplete: "off" }),
+    titreOriginal: champ("titreOriginal", "Titre original", { autocomplete: "off" }),
+    annee: champ("annee", "Année", { inputmode: "numeric", maxlength: 4 }),
+    duree: champ("duree", "Durée (en minutes)", { inputmode: "numeric", maxlength: 3 }),
+    realisateurs: champ("realisateurs", "Réalisateur(s), séparés par des virgules"),
+    acteurs: champ("acteurs", "Acteurs principaux, un par ligne : « Nom (rôle) »", { rows: 4 }, "textarea"),
+    genres: champ("genres", "Genres, séparés par des virgules"),
+    saga: champ("saga", "Saga"),
+    synopsis: champ("synopsis", "Synopsis", { rows: 5 }, "textarea"),
+  };
+
+  let photo = null;
+  const apercu = el("div", { classe: "jaquette jaquette--apercu jaquette--vide" }, el("span", { classe: "jaquette__titre" }, "Pas de jaquette"));
+  const fichier = el("input", { type: "file", accept: "image/*", classe: "visuellement-cache", id: "saisie-photo" });
+  fichier.addEventListener("change", async () => {
+    const choisi = fichier.files?.[0];
+    if (!choisi) return;
+    try {
+      photo = await reduireImage(choisi);
+      const url = URL.createObjectURL(new Blob([photo], { type: "image/jpeg" }));
+      apercu.replaceChildren(el("img", { src: url, alt: "" }));
+      apercu.classList.remove("jaquette--vide");
+    } catch {
+      annoncer("Cette image n'a pas pu être lue.", { erreur: true });
+    }
+  });
+
+  const choix = choixFormatsEtStatut();
+  const aide = el("p", { classe: "aide" }, "Il faut au moins un titre et un format.");
+  const boutonAjouter = el("button", { type: "submit", classe: "bouton bouton--principal bouton--large", disabled: true }, "Ajouter à ma collection");
+  const majBouton = () => {
+    const pret = champs.titre.saisie.value.trim() && choix.formats.size;
+    boutonAjouter.disabled = !pret;
+    aide.hidden = Boolean(pret);
+  };
+  choix.siChange = majBouton;
+  champs.titre.saisie.addEventListener("input", majBouton);
+
+  const formulaire = el("form", { classe: "formulaire", novalidate: true },
+    el("div", { classe: "formulaire__photo" }, apercu,
+      el("label", { for: "saisie-photo", classe: "bouton bouton--discret" }, icone("photo"), "Photo de la jaquette"), fichier),
+    Object.values(champs).map((c) => c.bloc), choix.elements, aide, boutonAjouter);
+
+  formulaire.addEventListener("submit", async (evenement) => {
+    evenement.preventDefault();
+    if (boutonAjouter.disabled || !pretPourEcrire()) return;
+    boutonAjouter.disabled = true;
+    boutonAjouter.textContent = "Ajout en cours…";
+    try {
+      await synchroniser();
+      const valeurs = Object.fromEntries(Object.entries(champs).map(([nom, c]) => [nom, c.saisie.value]));
+      const fiche = ficheManuelle({
+        ...valeurs, formats: FORMATS.map((x) => x.valeur).filter((v) => choix.formats.has(v)), statut: choix.statut,
+      });
+      const id = identifiant(fiche.titre, fiche.annee, new Set(etat.entrees.map((e) => e.id)));
+      const film = { id, ...fiche, jaquette: photo ? "jaquette.jpg" : null };
+      await ajouter({ github: etat.github, stockage: etat.stockage, film, jaquette: photo });
+      await rechargerFilms();
+      annoncer(`« ${film.titre} » ajouté à ta collection.`);
+      location.replace(lienFilm(id));
+    } catch (erreur) {
+      boutonAjouter.disabled = false;
+      boutonAjouter.textContent = "Ajouter à ma collection";
+      annoncer(messageErreur(erreur), { erreur: true });
+    }
+  });
+
+  return el("section", { classe: "page" },
+    el("div", { classe: "barre-film barre-film--fixe" }, boutonRetour()),
+    el("h1", { classe: "film-titre" }, "Saisir un film à la main"),
+    formulaire);
+}
+
+// ---------------------------------------------------------------------------
+// Écran : réglages
+// ---------------------------------------------------------------------------
+
+function ecranReglages() {
+  const page = el("section", { classe: "page" }, enteteSimple("Réglages"));
+
+  // Connexion à GitHub.
+  const champProprietaire = el("input", { classe: "champ", id: "depot-proprietaire", autocomplete: "off", autocapitalize: "off" });
+  const champDepot = el("input", { classe: "champ", id: "depot-nom", autocomplete: "off", autocapitalize: "off" });
+  const champJeton = el("input", {
+    classe: "champ", id: "jeton-github", type: "password", autocomplete: "off", placeholder: "github_pat_…",
+  });
+  const etatGitHub = el("p", { classe: "aide" });
+  (async () => {
+    const depot = (await etat.stockage.lireMeta("depot")) ?? DEPOT_PAR_DEFAUT;
+    champProprietaire.value = depot.proprietaire;
+    champDepot.value = depot.nom;
+    if (await etat.stockage.lireMeta("jetonGitHub")) {
+      champJeton.placeholder = "Jeton enregistré (laisser vide pour le garder)";
+      etatGitHub.textContent = `Connecté à ${depot.proprietaire}/${depot.nom}.`;
+    }
+  })();
+  const boutonGitHub = el("button", { type: "button", classe: "bouton bouton--principal" }, "Enregistrer et tester");
+  boutonGitHub.addEventListener("click", async () => {
+    const depot = { proprietaire: champProprietaire.value.trim(), nom: champDepot.value.trim() };
+    const jeton = champJeton.value.trim() || await etat.stockage.lireMeta("jetonGitHub");
+    if (!depot.proprietaire || !depot.nom || !jeton) {
+      etatGitHub.textContent = "Il faut le propriétaire, le nom du dépôt et le jeton.";
+      return;
+    }
+    boutonGitHub.disabled = true;
+    etatGitHub.textContent = "Vérification…";
+    try {
+      const client = creerClientGitHub({ proprietaire: depot.proprietaire, depot: depot.nom, jeton });
+      const infos = await client.verifier();
+      const ancien = await etat.stockage.lireMeta("depot");
+      await etat.stockage.ecrireMeta("depot", depot);
+      await etat.stockage.ecrireMeta("jetonGitHub", jeton);
+      // Autre dépôt qu'avant : on repart de zéro.
+      if (ancien && (ancien.proprietaire !== depot.proprietaire || ancien.nom !== depot.nom)) {
+        await etat.stockage.viderFilms();
+        await etat.stockage.supprimerMeta("dernierCommit");
+        await rechargerFilms();
+      }
+      await chargerReglages();
+      champJeton.value = "";
+      champJeton.placeholder = "Jeton enregistré (laisser vide pour le garder)";
+      etatGitHub.textContent = `Connecté à ${infos.nomComplet}${infos.prive ? " (privé)" : " — attention, ce dépôt est public !"}.`;
+      await synchroniser({ forcer: true, silencieux: false });
+    } catch (erreur) {
+      etatGitHub.textContent = erreur instanceof ErreurGitHub ? erreur.message : messageErreur(erreur);
+    } finally {
+      boutonGitHub.disabled = false;
+    }
+  });
+  const boutonOublierGitHub = el("button", { type: "button", classe: "bouton bouton--discret" }, "Oublier le jeton");
+  boutonOublierGitHub.addEventListener("click", async () => {
+    if (!confirm("Oublier le jeton GitHub ? La collection restera affichée, mais plus rien ne pourra être modifié.")) return;
+    await etat.stockage.supprimerMeta("jetonGitHub");
+    await chargerReglages();
+    champJeton.placeholder = "github_pat_…";
+    etatGitHub.textContent = "Jeton oublié.";
+  });
+
+  // Clé TMDB.
+  const champTmdb = el("input", { classe: "champ", id: "cle-tmdb", type: "password", autocomplete: "off" });
+  const etatTmdb = el("p", { classe: "aide" });
+  (async () => {
+    if (await etat.stockage.lireMeta("cleTmdb")) {
+      champTmdb.placeholder = "Clé enregistrée (laisser vide pour la garder)";
+      etatTmdb.textContent = "Clé TMDB enregistrée.";
+    }
+  })();
+  const boutonTmdb = el("button", { type: "button", classe: "bouton bouton--principal" }, "Enregistrer et tester");
+  boutonTmdb.addEventListener("click", async () => {
+    const cle = champTmdb.value.trim() || await etat.stockage.lireMeta("cleTmdb");
+    if (!cle) { etatTmdb.textContent = "Colle d'abord ta clé TMDB."; return; }
+    boutonTmdb.disabled = true;
+    etatTmdb.textContent = "Vérification…";
+    try {
+      await creerClientTmdb({ cle }).verifier();
+      await etat.stockage.ecrireMeta("cleTmdb", cle);
+      await chargerReglages();
+      champTmdb.value = "";
+      champTmdb.placeholder = "Clé enregistrée (laisser vide pour la garder)";
+      etatTmdb.textContent = "Clé TMDB valide et enregistrée.";
+    } catch (erreur) {
+      etatTmdb.textContent = messageErreur(erreur);
+    } finally {
+      boutonTmdb.disabled = false;
+    }
+  });
+
+  // Synchronisation.
+  const etatSynchro = el("p", { classe: "aide" });
+  const majEtatSynchro = () => {
+    etatSynchro.textContent = etat.erreurSynchro
+      ? `Dernière tentative en erreur : ${etat.erreurSynchro}`
+      : etat.derniereSynchro
+        ? `Dernière synchronisation à ${etat.derniereSynchro.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.`
+        : "Pas encore synchronisé depuis l'ouverture.";
+  };
+  majEtatSynchro();
+  const boutonSynchro = el("button", { type: "button", classe: "bouton bouton--principal" }, "Synchroniser maintenant");
+  boutonSynchro.addEventListener("click", async () => {
+    if (!etat.github) { etatSynchro.textContent = "Connecte d'abord l'application à GitHub."; return; }
+    boutonSynchro.disabled = true;
+    await synchroniser({ forcer: true, silencieux: false });
+    boutonSynchro.disabled = false;
+    majEtatSynchro();
+  });
+
+  const ligne = (libelle, saisie) => el("div", { classe: "formulaire__ligne" }, el("label", { for: saisie.id }, libelle), saisie);
+
+  page.append(
+    el("section", { classe: "bloc" },
+      el("h2", { classe: "bloc__titre" }, "Connexion à GitHub"),
+      el("p", { classe: "aide" }, "Le dépôt privé qui contient tes films, et un jeton limité à ce dépôt (permission « Contents » en lecture et écriture)."),
+      ligne("Propriétaire", champProprietaire), ligne("Dépôt", champDepot), ligne("Jeton", champJeton),
+      el("div", { classe: "bloc__actions" }, boutonOublierGitHub, boutonGitHub), etatGitHub),
+    el("section", { classe: "bloc" },
+      el("h2", { classe: "bloc__titre" }, "Clé TMDB"),
+      el("p", { classe: "aide" }, "Sert à retrouver les films quand tu en ajoutes un. Sur themoviedb.org : Paramètres → API. La « clé d'API » ou le « jeton d'accès en lecture » conviennent."),
+      ligne("Clé", champTmdb),
+      el("div", { classe: "bloc__actions" }, boutonTmdb), etatTmdb),
+    el("section", { classe: "bloc" },
+      el("h2", { classe: "bloc__titre" }, "Synchronisation"),
+      el("p", { classe: "aide" }, "Automatique à l'ouverture et à chaque retour dans l'application."),
+      el("div", { classe: "bloc__actions" }, boutonSynchro), etatSynchro),
+    el("section", { classe: "bloc" },
+      el("h2", { classe: "bloc__titre" }, "À propos"),
+      el("p", { classe: "aide" }, `Nestflix ${VERSION} · ${etat.entrees.length} film${etat.entrees.length > 1 ? "s" : ""} dans la collection.`),
+      el("p", { classe: "aide" }, "Les fiches et les affiches viennent de TMDB (The Movie Database). Ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB.")));
+  return page;
+}
+
+// ---------------------------------------------------------------------------
+// Démarrage
+// ---------------------------------------------------------------------------
+
+function enregistrerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  const avaitUnControleur = Boolean(navigator.serviceWorker.controller);
+  let rechargement = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    // Une nouvelle version vient de s'installer : on recharge pour l'utiliser.
+    if (!avaitUnControleur || rechargement) return;
+    rechargement = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register("sw.js").then((inscription) => {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") inscription.update().catch(() => {});
+    });
+  }).catch(() => {});
+}
+
+async function demarrer() {
+  etat.stockage = await ouvrirStockage();
+  await chargerReglages();
+  await rechargerFilms();
+  navigator.storage?.persist?.().catch(() => {});
+  window.addEventListener("hashchange", afficher);
+  window.addEventListener("online", () => { majBadges(); synchroniser(); });
+  window.addEventListener("offline", majBadges);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") synchroniser();
+  });
+  majBadges();
+  await afficher();
+  chargerJaquettesManquantes();
+  synchroniser();
+  enregistrerServiceWorker();
+}
+
+demarrer().catch((erreur) => {
+  vue().replaceChildren(el("p", { classe: "vide" }, `Impossible de démarrer : ${erreur.message}`));
+});
