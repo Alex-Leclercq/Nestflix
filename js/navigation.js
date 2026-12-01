@@ -3,11 +3,12 @@
 //   collection → fiche d'un film → changer la jaquette
 //   collection → incontournables → fiche d'un film
 //   collection → ajouter → film trouvé sur TMDB (ou import, ou saisie à la main)
+//   fiche d'un film → page d'une saga ou d'une personne (réalisateur, acteur…) → fiche d'un autre film
 // Retour depuis une fiche : la liste d'où elle a été ouverte, jamais une autre fiche ouverte avant.
 // Retour depuis la collection : l'application se ferme.
 
 export const RACINE = "#/";
-const LISTES = ["collection", "incontournables"];
+const LISTES = ["collection", "incontournables", "nom"];
 
 export const normaliserAdresse = (adresse) => (!adresse || adresse === "#" || adresse === "#/" ? RACINE : adresse);
 
@@ -30,6 +31,9 @@ export function chaineNavigation(pile, cible) {
         if (LISTES.includes(nomDe(pile[i]))) return [...pile.slice(0, i + 1), adresse];
       }
       return [RACINE, adresse];
+    case "nom":
+      // Page d'une saga ou d'une personne : au-dessus de l'écran d'où on l'ouvre (la fiche d'un film).
+      return [...pile, adresse];
     case "jaquette":
       return [...chaineNavigation(pile, `#/film/${parametre}`), adresse];
     case "ajouter":

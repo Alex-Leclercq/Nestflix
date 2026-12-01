@@ -5,7 +5,7 @@
 import {
   CLASSEMENTS, DUREE_SANS_LIMITE, FORMATS, LARGEUR_CONSEILLEE, STATUTS, afficheParDefaut, affichesProposees, choisirResultat, classer,
   completerFiche, dateDuJour, lireLigneImport,
-  ficheDepuisTmdb, ficheManuelle, filtrer, formaterDuree, genresPresents, identifiant, libelleClassification,
+  ficheDepuisTmdb, ficheManuelle, filmsDuNom, filtrer, nomSaga, formaterDuree, genresPresents, identifiant, libelleClassification,
   libelleFormat, libelleStatut, lireStatut, pastilleClassification,
 } from "./films.js";
 import { ErreurGitHub, creerClientGitHub } from "./github.js";
@@ -14,7 +14,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.4";
+const VERSION = "0.4.5";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -338,7 +338,7 @@ async function afficher() {
     const actif = lien.dataset.route === route.nom || (route.nom === "collection" && lien.dataset.route === "collection");
     if (actif) lien.setAttribute("aria-current", "page"); else lien.removeAttribute("aria-current");
   });
-  const pleinEcran = route.nom === "film" || route.nom === "jaquette";
+  const pleinEcran = ["film", "jaquette", "nom"].includes(route.nom);
   document.body.classList.toggle("plein-ecran", pleinEcran);
 
   const contenu = vue();
@@ -353,11 +353,12 @@ async function afficher() {
     case "jaquette": contenu.append(ecranJaquette(route.parametre)); break;
     case "reglages": contenu.append(ecranReglages()); break;
     case "incontournables": contenu.append(ecranCollection({ incontournables: true })); break;
+    case "nom": contenu.append(ecranNom(route.parametre)); break;
     default: contenu.append(ecranCollection());
   }
   // Les listes (collection, incontournables) reviennent là où on les avait laissées ;
   // tous les autres écrans (fiche d'un film…) s'ouvrent toujours en haut de la page.
-  const liste = route.nom === "collection" || route.nom === "incontournables";
+  const liste = ["collection", "incontournables", "nom"].includes(route.nom);
   const position = liste ? etat.defilement.get(routeAffichee) ?? 0 : 0;
   window.scrollTo(0, position);
   requestAnimationFrame(() => window.scrollTo(0, position));
@@ -365,7 +366,7 @@ async function afficher() {
 
 function rafraichirSiListe() {
   const { nom } = routeActuelle();
-  if (nom === "collection" || nom === "incontournables" || nom === "film") {
+  if (["collection", "incontournables", "film", "nom"].includes(nom)) {
     const position = window.scrollY;
     routeAffichee = null;
     afficher().then(() => requestAnimationFrame(() => window.scrollTo(0, position)));
@@ -689,17 +690,26 @@ function boutonRetour() {
   return el("button", { type: "button", classe: "bouton-rond", "aria-label": "Retour", onclick: revenir }, icone("retour"));
 }
 
-// Un nom (réalisateur, acteur, saga) ouvre la collection filtrée sur ce nom.
-function lienRecherche(texte, classe = "lien-nom") {
-  return el("button", {
-    type: "button", classe,
-    onclick: () => {
-      Object.assign(etat.filtres, { texte, dureeMax: DUREE_SANS_LIMITE, genre: null });
-      etat.filtres.statuts.clear(); etat.filtres.formats.clear();
-      etat.defilement.set("#/", 0);
-      naviguer(RACINE);
-    },
-  }, texte);
+// Un nom (réalisateur, acteur, saga) ouvre sa page : les films de la collection qui lui sont liés.
+// Le retour ramène à la fiche d'où on l'a ouverte.
+function lienRecherche(texte, libelle = texte) {
+  return el("a", { classe: "lien-nom", href: `#/nom/${encodeURIComponent(texte)}` }, libelle);
+}
+
+// Écran : page d'une saga ou d'une personne.
+function ecranNom(nom) {
+  const { films, roles } = filmsDuNom(filmsSeuls(), nom);
+  const saga = roles.length === 1 && roles[0] === "Saga";
+  const titre = saga ? nomSaga(nom) || nom : nom;
+  const page = el("section", { classe: "page" },
+    el("div", { classe: "barre-film barre-film--fixe" }, boutonRetour()),
+    el("h1", { classe: "film-titre" }, titre),
+    el("p", { classe: "film-infos" }, [saga ? "Saga" : roles.join(", "),
+      `${films.length} film${films.length > 1 ? "s" : ""} dans ta collection`].filter(Boolean).join(" · ")));
+  ajouterA(page, films.length
+    ? el("div", { classe: "grille" }, films.map((film) => carteFilm(entreeDe(film.id))))
+    : el("p", { classe: "vide" }, "Aucun film de ta collection pour ce nom."));
+  return page;
 }
 
 // Jaquette de la fiche : un appui l'ouvre en grand (visionneuse plein écran, zoom possible).
@@ -832,7 +842,7 @@ function ecranFilm(id) {
       el("ul", { classe: "acteurs" }, film.acteurs.map((a) => el("li", {},
         lienRecherche(a.nom), a.role ? el("span", { classe: "acteurs__role" }, a.role) : null)))) : null,
     film.saga ? el("section", { classe: "bloc" },
-      el("h2", { classe: "bloc__titre" }, "Saga"), el("div", { classe: "noms" }, lienRecherche(film.saga))) : null,
+      el("h2", { classe: "bloc__titre" }, "Saga"), el("div", { classe: "noms" }, lienRecherche(film.saga, nomSaga(film.saga) || film.saga))) : null,
     el("section", { classe: "bloc" },
       el("h2", { classe: "bloc__titre" }, "Ma critique"), zoneCritique,
       el("div", { classe: "bloc__actions" }, boutonCritique)),

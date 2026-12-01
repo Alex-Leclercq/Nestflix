@@ -328,6 +328,23 @@ function grouper(films, cles, titreSansCle, trierFilms = null) {
   return sections;
 }
 
+// Films liés à un nom : la saga, ou une personne (réalisation, scénario, musique, interprétation),
+// par date de sortie. Renvoie aussi les rôles trouvés (« Réalisation », « Acteur »…).
+export function filmsDuNom(films, nom) {
+  const roles = new Set();
+  const trouves = films.filter((film) => {
+    let lie = false;
+    if (film.saga === nom) { roles.add("Saga"); lie = true; }
+    if ((film.realisateurs ?? []).includes(nom)) { roles.add("Réalisation"); lie = true; }
+    if ((film.scenaristes ?? []).includes(nom)) { roles.add("Scénario"); lie = true; }
+    if ((film.compositeurs ?? []).includes(nom)) { roles.add("Musique"); lie = true; }
+    if ((film.acteurs ?? []).some((a) => a.nom === nom)) { roles.add("Interprétation"); lie = true; }
+    return lie;
+  });
+  trouves.sort((a, b) => cleSortie(a).localeCompare(cleSortie(b)) || comparerTitres(a, b));
+  return { films: trouves, roles: [...roles] };
+}
+
 // Tous les genres présents dans la collection, par ordre alphabétique.
 export function genresPresents(films) {
   return [...new Set(films.flatMap((f) => f.genres ?? []))].sort((a, b) => a.localeCompare(b, "fr"));
