@@ -35,8 +35,8 @@ L'identifiant ne change plus après la création, même si le titre est corrigé
 | `titre` | texte | Titre français. **Obligatoire.** |
 | `titreOriginal` | texte ou `null` | Titre en VO, s'il est différent du titre français. |
 | `titreAnglais` | texte ou `null` | Titre anglais (américain de préférence). |
-| `annee` | nombre ou `null` | Année de sortie. |
-| `dateSortie` | texte ou `null` | Date de sortie exacte, `AAAA-MM-JJ` (date principale de TMDB). Sert à ranger les films d'une saga. |
+| `annee` | nombre ou `null` | Année de `dateSortie` : la seule date affichée dans l'application. |
+| `dateSortie` | texte ou `null` | Première sortie au cinéma dans le monde, `AAAA-MM-JJ` (la plus ancienne sortie en salles, limitée ou non, tous pays confondus, d'après TMDB ; ni festival, ni avant-première, ni vidéo ; à défaut la date principale de TMDB). Non affichée : sert à ranger les films d'une saga et le classement par année. |
 | `duree` | nombre ou `null` | Durée en **minutes**. |
 | `pays` | liste de textes | Pays de production, en français (« France », « États-Unis »). |
 | `classification` | texte ou `null` | Classification française telle que donnée par TMDB : `"U"` (tous publics), `"10"`, `"12"`, `"16"`, `"18"`. |

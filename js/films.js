@@ -111,12 +111,25 @@ export function pastilleClassification(code) {
   return age ? `-${age[1]}` : code;
 }
 
+// Date de sortie retenue : la première sortie au cinéma dans le monde, tous pays confondus, d'après les dates
+// de sortie par pays de TMDB (en salles, y compris une sortie limitée). Les festivals, avant-premières et
+// sorties en vidéo ne comptent pas. À défaut, la date principale de TMDB. Renvoie « AAAA-MM-JJ » ou null.
+export function premiereSortieCinema(details) {
+  const enSalles = (details.release_dates?.results ?? []).flatMap((pays) => pays.release_dates ?? [])
+    .filter((s) => s.type === 2 || s.type === 3)
+    .map((s) => String(s.release_date ?? "").slice(0, 10))
+    .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))
+    .sort();
+  return enSalles[0] ?? (/^\d{4}-\d{2}-\d{2}$/.test(details.release_date ?? "") ? details.release_date : null);
+}
+
 // Fiche à partir de la réponse TMDB « /movie/{id}?append_to_response=credits,images,videos,release_dates,translations ».
 // Tout ce qui vient de TMDB est recopié : la collection n'en dépend plus ensuite.
 export function ficheDepuisTmdb(details, { formats = [], statut = "pas-vu", date = dateDuJour(), jaquette = null } = {}) {
   const titre = texteOuNull(details.title) ?? texteOuNull(details.original_title) ?? "Sans titre";
   const original = texteOuNull(details.original_title);
-  const annee = /^\d{4}/.test(details.release_date ?? "") ? Number(details.release_date.slice(0, 4)) : null;
+  const dateSortie = premiereSortieCinema(details);
+  const annee = dateSortie ? Number(dateSortie.slice(0, 4)) : null;
   const equipe = details.credits?.crew ?? [];
   const noms = (filtre) => [...new Set(equipe.filter(filtre).map((p) => p.name))];
   const realisateurs = noms((p) => p.job === "Director");
@@ -134,7 +147,7 @@ export function ficheDepuisTmdb(details, { formats = [], statut = "pas-vu", date
     titreOriginal: original && original !== titre ? original : null,
     titreAnglais: titreAnglaisTmdb(details),
     annee,
-    dateSortie: /^\d{4}-\d{2}-\d{2}$/.test(details.release_date ?? "") ? details.release_date : null,
+    dateSortie,
     pays: (details.production_countries ?? []).map((p) => nomPays(p.iso_3166_1, p.name)),
     classification: classificationTmdb(details),
     duree: details.runtime > 0 ? details.runtime : null,
@@ -294,7 +307,7 @@ export function classer(films, critere = "titre") {
   });
   switch (critere) {
     case "duree": return [{ titre: null, films: tri((f) => f.duree ?? null) }];
-    case "annee": return [{ titre: null, films: tri((f) => f.annee ?? null, -1) }];
+    case "annee": return [{ titre: null, films: tri((f) => (f.dateSortie || f.annee ? cleSortie(f) : null), -1) }];
     case "ajout": return [{ titre: null, films: tri((f) => f.dateAjout ?? null, -1) }];
     case "realisateur": return grouper(parTitre, (f) => f.realisateurs, "Réalisateur inconnu");
     case "genre": return grouper(parTitre, (f) => f.genres, "Sans genre");
