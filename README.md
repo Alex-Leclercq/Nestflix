@@ -8,7 +8,7 @@
 - **Durée :** un curseur « Moins de 1 h 20 » ne garde que les films qui tiennent dans le temps que j'ai devant moi.
 - **Recherche :** par titre, réalisateur, acteur, genre ou saga, sans tenir compte des accents (« amelie » trouve « Amélie »).
 - **Filtres :** statut, format (DVD, Blu-ray, 4K) et genre.
-- **Classement :** titre, durée, année, réalisateur, genre, saga, statut ou ajout récent. Par réalisateur ou par genre, les films sont rangés en sections.
+- **Classement :** par titre, les films d'une même saga sont à la suite, par ordre de sortie, rangés au nom de la saga (tous les Harry Potter à « Harry Potter », de 2001 à 2011) ; ou par durée, année, réalisateur, genre, saga, statut ou ajout récent. Par réalisateur ou par genre, les films sont rangés en sections.
 - **Au hasard :** tire un film parmi ceux affichés.
 - **Incontournables :** un onglet avec mes films préférés, ceux que je peux lancer n'importe quand.
 - **Jaquette en grand :** sur la fiche, un appui sur la jaquette l'ouvre en plein écran : zoom à deux doigts (jusqu'à ×5), double appui pour zoomer ou revenir, glisser pour se déplacer, molette sur ordinateur ; fermeture par ✕, Échap ou le geste retour du téléphone.

@@ -36,6 +36,7 @@ L'identifiant ne change plus après la création, même si le titre est corrigé
 | `titreOriginal` | texte ou `null` | Titre en VO, s'il est différent du titre français. |
 | `titreAnglais` | texte ou `null` | Titre anglais (américain de préférence). |
 | `annee` | nombre ou `null` | Année de sortie. |
+| `dateSortie` | texte ou `null` | Date de sortie exacte, `AAAA-MM-JJ` (date principale de TMDB). Sert à ranger les films d'une saga. |
 | `duree` | nombre ou `null` | Durée en **minutes**. |
 | `pays` | liste de textes | Pays de production, en français (« France », « États-Unis »). |
 | `classification` | texte ou `null` | Classification française telle que donnée par TMDB : `"U"` (tous publics), `"10"`, `"12"`, `"16"`, `"18"`. |
@@ -55,7 +56,7 @@ L'identifiant ne change plus après la création, même si le titre est corrigé
 | `tmdb` | nombre ou `null` | Numéro du film sur TMDB, pour référence. `null` pour une saisie manuelle. |
 | `jaquette` | texte ou `null` | Nom du fichier de la jaquette dans le dossier (`"jaquette.jpg"`), ou `null`. |
 
-Les champs `titreAnglais`, `pays`, `classification`, `slogan` et `bandeAnnonce` (version 0.2.0), `scenaristes` et `compositeurs` (version 0.3.0) peuvent manquer dans une fiche plus ancienne : c'est équivalent à `null` (ou une liste vide). **Réglages → Fiches des films → Compléter les fiches** les ajoute sans toucher aux autres champs.
+Les champs `titreAnglais`, `pays`, `classification`, `slogan` et `bandeAnnonce` (version 0.2.0), `scenaristes` et `compositeurs` (version 0.3.0), `dateSortie` (version 0.4.4) peuvent manquer dans une fiche plus ancienne : c'est équivalent à `null` (ou une liste vide). **Réglages → Fiches des films → Compléter les fiches** les ajoute sans toucher aux autres champs.
 
 ## Statuts
 

@@ -95,6 +95,7 @@ const tests = {
     egal(fiche.titre, "Dune");
     egal(fiche.titreOriginal, null);
     egal(fiche.annee, 2021);
+    egal(fiche.dateSortie, "2021-09-15");
     egal(fiche.duree, 155);
     egal(fiche.realisateurs, ["Denis Villeneuve"]);
     egal(fiche.genres, ["Science-Fiction", "Aventure"]);
@@ -129,7 +130,7 @@ const tests = {
       critique: "Superbe", dateAjout: "2026-11-30", tmdb: 438631, jaquette: "jaquette.jpg",
     };
     const { film, ajoutes } = completerFiche(ancienne, DETAILS_TMDB);
-    egal(ajoutes, ["titreAnglais", "pays", "classification", "scenaristes", "compositeurs", "slogan", "bandeAnnonce"]);
+    egal(ajoutes, ["titreAnglais", "dateSortie", "pays", "classification", "scenaristes", "compositeurs", "slogan", "bandeAnnonce"]);
     egal([film.titre, film.synopsis, film.realisateurs, film.saga, film.statut, film.critique, film.formats],
       ["Dune corrigé", "Mon synopsis", ["D. V."], null, "incontournable", "Superbe", ["4k"]]);
     egal(film.compositeurs, ["Hans Zimmer"]);
@@ -240,6 +241,27 @@ const tests = {
     egal(filtrer(films, { statuts: new Set(["incontournable", "pas-vu"]) }).map((f) => f.id), ["a", "c"]);
     egal(filtrer(films, { formats: new Set(["bluray"]) }).map((f) => f.id), ["b", "c"]);
     egal(filtrer(films, { genre: "Comédie" }).map((f) => f.id), ["b", "c"]);
+  },
+
+  "Classement par titre : une saga à la suite, par ordre de sortie, au nom de la saga"() {
+    const hp = "Harry Potter - Saga";
+    const films = [
+      film("h7", { titre: "Harry Potter et les Reliques de la Mort - 1ère partie", annee: 2010, saga: hp }),
+      film("h1", { titre: "Harry Potter à l'école des sorciers", annee: 2001, saga: hp }),
+      film("h3", { titre: "Harry Potter et le Prisonnier d'Azkaban", annee: 2004, saga: hp }),
+      film("h2", { titre: "Harry Potter et la Chambre des secrets", annee: 2002, saga: hp }),
+      film("g", { titre: "Gladiator", annee: 2000 }),
+      film("sw4", { titre: "La Guerre des étoiles", annee: 1977, saga: "Star Wars - Saga" }),
+      film("sw1", { titre: "Star Wars, épisode I - La Menace fantôme", annee: 1999, saga: "Star Wars - Saga" }),
+      film("sw5", { titre: "L'Empire contre-attaque", annee: 1980, saga: "Star Wars - Saga" }),
+      film("p", { titre: "Piège de cristal", annee: 1988, saga: "Die Hard - Saga" }),
+      film("t", { titre: "Titanic", annee: 1997 }),
+      film("d", { titre: "Les 101 Dalmatiens", annee: 1961, saga: "Les 101 Dalmatiens (Animation) - Saga" }),
+      film("bg2", { titre: "La Bataille de Gaulle : J'écris ton nom", annee: 2026, dateSortie: "2026-06-26", saga: "La Bataille de Gaulle - Saga" }),
+      film("bg1", { titre: "La Bataille de Gaulle : L'Âge de fer", annee: 2026, dateSortie: "2026-06-03", saga: "La Bataille de Gaulle - Saga" }),
+    ];
+    egal(classer(films, "titre")[0].films.map((f) => f.id),
+      ["g", "h1", "h2", "h3", "h7", "bg1", "bg2", "d", "p", "sw4", "sw5", "sw1", "t"]);
   },
 
   "Classement : titre, durée, réalisateur (un film peut être dans deux sections), statut"() {
