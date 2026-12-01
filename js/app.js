@@ -14,7 +14,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.5";
+const VERSION = "0.4.6";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -240,6 +240,11 @@ function jaquette(entree, classe = "jaquette") {
 // ---------------------------------------------------------------------------
 
 let routeAffichee = null;
+// Doigt posé sur l'écran : on ne replace pas la page pendant que la personne fait défiler.
+let toucheEnCours = false;
+window.addEventListener("touchstart", () => { toucheEnCours = true; }, { passive: true });
+window.addEventListener("touchend", () => { toucheEnCours = false; }, { passive: true });
+window.addEventListener("touchcancel", () => { toucheEnCours = false; }, { passive: true });
 
 // Historique de l'application : les adresses des écrans, de la collection (pile[0]) à l'écran affiché.
 // Chaque entrée de l'historique du navigateur porte son niveau dans la pile (history.state.niveau).
@@ -360,8 +365,18 @@ async function afficher() {
   // tous les autres écrans (fiche d'un film…) s'ouvrent toujours en haut de la page.
   const liste = ["collection", "incontournables", "nom"].includes(route.nom);
   const position = liste ? etat.defilement.get(routeAffichee) ?? 0 : 0;
+  placerLaPage(position);
+}
+
+// Place la page tout de suite, puis encore juste après l'affichage (images, clavier qui se ferme…) :
+// sur certains téléphones, le navigateur redéplace la page une fraction de seconde après.
+function placerLaPage(position) {
+  document.activeElement?.blur?.();
   window.scrollTo(0, position);
   requestAnimationFrame(() => window.scrollTo(0, position));
+  for (const delai of [60, 200, 450]) {
+    setTimeout(() => { if (Math.abs(window.scrollY - position) > 2 && !toucheEnCours) window.scrollTo(0, position); }, delai);
+  }
 }
 
 function rafraichirSiListe() {
@@ -1128,7 +1143,8 @@ function ecranJaquette(id) {
       await changerJaquette({ github: etat.github, stockage: etat.stockage, id, octets });
       await rechargerFilms();
       annoncer("Jaquette changée.");
-      revenir();
+      // Retour à la fiche du film, en haut de la page.
+      await naviguer(lienFilm(id));
     } catch (erreur) {
       boutonEnregistrer.disabled = false;
       boutonEnregistrer.textContent = "Enregistrer cette jaquette";
