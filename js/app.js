@@ -14,7 +14,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.7";
+const VERSION = "0.4.8";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -749,7 +749,8 @@ function ecranFilm(id) {
     return page;
   }
   const { film } = entree;
-  const infos = [film.annee, formaterDuree(film.duree), (film.pays ?? []).join(", ")].filter(Boolean);
+  // Les pays de production restent dans la fiche (et la recherche) mais ne sont pas affichés.
+  const infos = [film.annee, formaterDuree(film.duree)].filter(Boolean);
   const titreAnglais = film.titreAnglais && ![film.titre, film.titreOriginal].includes(film.titreAnglais) ? film.titreAnglais : null;
 
   // Statut : quatre boutons, l'actuel est coché.
