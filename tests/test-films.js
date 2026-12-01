@@ -2,7 +2,7 @@
 // Ouvrir tests/test-films.html avec le serveur local.
 
 import {
-  afficheParDefaut, affichesProposees, filmsDuNom, choisirResultat, classer, completerFiche, lireLigneImport, libelleClassification, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
+  afficheParDefaut, affichesProposees, filmsDuNom, premiereSortieCinema, choisirResultat, classer, completerFiche, lireLigneImport, libelleClassification, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
 } from "../js/films.js";
 import { chaineNavigation } from "../js/navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "../js/synchro.js";
@@ -135,6 +135,30 @@ const tests = {
       ["Dune corrigé", "Mon synopsis", ["D. V."], null, "incontournable", "Superbe", ["4k"]]);
     egal(film.compositeurs, ["Hans Zimmer"]);
     egal(completerFiche(film, DETAILS_TMDB).ajoutes, []);
+  },
+
+  "Date de sortie : première sortie au cinéma dans le monde, l'année en découle"() {
+    const details = {
+      title: "Pulp Fiction", release_date: "1994-09-10",
+      release_dates: { results: [
+        { iso_3166_1: "FR", release_dates: [{ release_date: "1994-10-26T00:00:00.000Z", type: 3 }, { release_date: "1994-05-21T00:00:00.000Z", type: 1 }] },
+        { iso_3166_1: "US", release_dates: [{ release_date: "1994-10-14T00:00:00.000Z", type: 3 }, { release_date: "2023-02-10T00:00:00.000Z", type: 3 }] },
+      ] },
+    };
+    egal([ficheDepuisTmdb(details).dateSortie, ficheDepuisTmdb(details).annee], ["1994-10-14", 1994]);
+    // Sortie limitée (type 2) plus ancienne que la sortie nationale : c'est déjà une sortie en salles.
+    egal(premiereSortieCinema({ release_date: "1999-01-01", release_dates: { results: [
+      { iso_3166_1: "US", release_dates: [{ release_date: "1998-12-25T00:00:00.000Z", type: 2 }, { release_date: "1999-01-08T00:00:00.000Z", type: 3 }] }] } }), "1998-12-25");
+    egal(premiereSortieCinema({ release_date: "1999-01-01" }), "1999-01-01");
+    egal(premiereSortieCinema({}), null);
+  },
+
+  "Classement par année : la plus récente d'abord, à la date près"() {
+    const films = [
+      film("a", { annee: 2026, dateSortie: "2026-06-03" }), film("b", { annee: 2026, dateSortie: "2026-06-26" }),
+      film("c", { annee: 1994 }), film("d"),
+    ];
+    egal(classer(films, "annee")[0].films.map((f) => f.id), ["b", "a", "c", "d"]);
   },
 
   "Classification et bande-annonce : libellés et adresses acceptées"() {
