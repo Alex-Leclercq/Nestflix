@@ -467,6 +467,8 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
 
 .noms { display: flex; flex-wrap: wrap; gap: 8px; }
 .lien-nom {
+  display: inline-flex;
+  align-items: center;
   min-height: 36px;
   padding: 0;
   border: 0;

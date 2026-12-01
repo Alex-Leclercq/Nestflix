@@ -2,7 +2,7 @@
 // Ouvrir tests/test-films.html avec le serveur local.
 
 import {
-  afficheParDefaut, affichesProposees, choisirResultat, classer, completerFiche, lireLigneImport, libelleClassification, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
+  afficheParDefaut, affichesProposees, filmsDuNom, choisirResultat, classer, completerFiche, lireLigneImport, libelleClassification, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
 } from "../js/films.js";
 import { chaineNavigation } from "../js/navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "../js/synchro.js";
@@ -210,6 +210,10 @@ const tests = {
     egal(chaineNavigation(["#/", "#/ajouter", "#/ajouter/9"], "#/film/x"), ["#/", "#/film/x"]);
     egal(chaineNavigation(["#/"], "#/ajouter/9"), ["#/", "#/ajouter", "#/ajouter/9"]);
     egal(chaineNavigation(["#/", "#/ajouter"], "#/import"), ["#/", "#/ajouter", "#/import"]);
+    // Page d'une saga ou d'une personne : au-dessus de la fiche ; une fiche ouverte depuis elle y revient.
+    egal(chaineNavigation(["#/", "#/film/a"], "#/nom/Star%20Wars"), ["#/", "#/film/a", "#/nom/Star%20Wars"]);
+    egal(chaineNavigation(["#/", "#/film/a", "#/nom/Star%20Wars"], "#/film/b"), ["#/", "#/film/a", "#/nom/Star%20Wars", "#/film/b"]);
+    egal(chaineNavigation(["#/", "#/film/a", "#/nom/Star%20Wars", "#/film/b"], "#/nom/Star%20Wars"), ["#/", "#/film/a", "#/nom/Star%20Wars"]);
     // Ouverture directe d'une fiche (lien, rechargement) : la collection est placée dessous.
     egal(chaineNavigation(["#/"], "#/jaquette/a"), ["#/", "#/film/a", "#/jaquette/a"]);
   },
@@ -262,6 +266,17 @@ const tests = {
     ];
     egal(classer(films, "titre")[0].films.map((f) => f.id),
       ["g", "h1", "h2", "h3", "h7", "bg1", "bg2", "d", "p", "sw4", "sw5", "sw1", "t"]);
+  },
+
+  "Page d'un nom : films de la saga ou de la personne, par date de sortie, avec les rôles"() {
+    const films = [
+      film("b", { titre: "B", dateSortie: "1980-05-20", saga: "Star Wars - Saga" }),
+      film("a", { titre: "A", dateSortie: "1977-05-25", saga: "Star Wars - Saga", acteurs: [{ nom: "Harrison Ford", role: "Han Solo" }] }),
+      film("c", { titre: "C", annee: 1981, realisateurs: ["Steven Spielberg"], acteurs: [{ nom: "Harrison Ford", role: null }] }),
+    ];
+    egal(filmsDuNom(films, "Star Wars - Saga").films.map((f) => f.id), ["a", "b"]);
+    egal(filmsDuNom(films, "Harrison Ford"), { films: [films[1], films[2]], roles: ["Interprétation"] });
+    egal(filmsDuNom(films, "Inconnu").films, []);
   },
 
   "Classement : titre, durée, réalisateur (un film peut être dans deux sections), statut"() {

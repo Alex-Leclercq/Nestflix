@@ -12,7 +12,7 @@
 - **Au hasard :** tire un film parmi ceux affichés.
 - **Incontournables :** un onglet avec mes films préférés, ceux que je peux lancer n'importe quand.
 - **Jaquette en grand :** sur la fiche, un appui sur la jaquette l'ouvre en plein écran : zoom à deux doigts (jusqu'à ×5), double appui pour zoomer ou revenir, glisser pour se déplacer, molette sur ordinateur ; fermeture par ✕, Échap ou le geste retour du téléphone.
-- **Fiche d'un film :** jaquette, titre français, titre en VO et titre anglais (quand ils diffèrent), année, durée, pays, formats, classification (« -12 »…), genres, slogan, synopsis, réalisateur, scénario, musique, acteurs principaux et saga. Un nom ouvre la collection filtrée sur ce nom.
+- **Fiche d'un film :** jaquette, titre français, titre en VO et titre anglais (quand ils diffèrent), année, durée, pays, formats, classification (« -12 »…), genres, slogan, synopsis, réalisateur, scénario, musique, acteurs principaux et saga. Un nom (saga, réalisateur, acteur…) ouvre sa page : les films de ma collection qui lui sont liés, par date de sortie ; le retour ramène à la fiche.
 - **Mon statut :** *Pas encore vu*, *Vu* (pas envie de le revoir de sitôt), *À revoir* (bon à revoir de temps en temps) ou *Incontournable*.
 - **Ma critique :** un texte libre, enregistré sur la fiche.
 - **Ajouter un film :** je tape quelques lettres du titre, je choisis le bon film, puis la jaquette qui ressemble le plus à mon boîtier parmi toutes les affiches de TMDB (françaises en premier, la langue indiquée sur chacune), le format et le statut. Tout est recopié dans mon dépôt, avec la réponse complète de TMDB (`tmdb.json`) : une information qu'on voudra afficher plus tard sera déjà là.
@@ -22,7 +22,7 @@
 - **Saisie à la main :** pour un film introuvable sur TMDB, avec une photo de la jaquette prise avec le téléphone.
 - **Retirer un film :** depuis sa fiche, après confirmation.
 
-- **Retour arrière :** depuis une fiche, le retour ramène à la liste d'où elle a été ouverte (jamais à une autre fiche vue avant) ; depuis un autre onglet ou les réglages, à la collection ; depuis la collection, il ferme l'application. Depuis « Changer la jaquette », il ramène à la fiche du film.
+- **Retour arrière :** depuis une fiche, le retour ramène à la liste d'où elle a été ouverte (jamais à une autre fiche vue avant) ; depuis un autre onglet ou les réglages, à la collection ; depuis la collection, il ferme l'application. Depuis « Changer la jaquette » ou la page d'une saga ou d'une personne, il ramène à la fiche du film.
 
 ## Choix techniques
 
