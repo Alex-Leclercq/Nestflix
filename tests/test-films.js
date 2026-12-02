@@ -271,6 +271,14 @@ const tests = {
     egal(filtrer(films, { dureeMax: 185 }).map((f) => f.id), ["court", "pile", "long", "inconnu"]);
   },
 
+  "Filtre durée : durée minimale seule, ou entre deux durées"() {
+    const films = [film("court", { duree: 85 }), film("moyen", { duree: 120 }), film("long", { duree: 160 }), film("inconnu")];
+    egal(filtrer(films, { dureeMin: 90 }).map((f) => f.id), ["moyen", "long"]);
+    egal(filtrer(films, { dureeMin: 90, dureeMax: 150 }).map((f) => f.id), ["moyen"]);
+    egal(filtrer(films, { dureeMin: 120, dureeMax: 120 }).map((f) => f.id), ["moyen"]);
+    egal(filtrer(films, { dureeMin: 60, dureeMax: 185 }).map((f) => f.id), ["court", "moyen", "long", "inconnu"]);
+  },
+
   "Filtres statut, format et genre"() {
     const films = [
       film("a", { statut: "incontournable", formats: ["4k"], genres: ["Drame"] }),

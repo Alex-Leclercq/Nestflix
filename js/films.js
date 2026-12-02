@@ -27,8 +27,10 @@ export const CLASSEMENTS = [
 // Classement à l'ouverture, et celui où ramène le retour depuis un autre classement.
 export const CLASSEMENT_PAR_DEFAUT = "titre";
 
-// Durée maximale proposée par le curseur ; au-delà, toutes les durées sont acceptées.
+// Bornes du curseur de durée (en minutes). Durée maximale au bout droit : pas de limite haute ;
+// durée minimale au bout gauche : pas de limite basse.
 export const DUREE_SANS_LIMITE = 185;
+export const DUREE_MIN_SANS_LIMITE = 60;
 
 export const libelleStatut = (valeur) => STATUTS.find((s) => s.valeur === valeur)?.libelle ?? "Pas encore vu";
 export const libelleFormat = (valeur) => FORMATS.find((f) => f.valeur === valeur)?.libelle ?? valeur;
@@ -266,12 +268,17 @@ export function correspond(film, recherche) {
   return mots.every((mot) => motsFilm.some((m) => m.startsWith(mot)));
 }
 
-// filtres : { texte, dureeMax, statuts: Set, formats: Set, genre }
-// Un film sans durée connue est écarté dès qu'une durée maximale est choisie.
-export function filtrer(films, { texte = "", dureeMax = null, statuts = new Set(), formats = new Set(), genre = null } = {}) {
+// filtres : { texte, dureeMin, dureeMax, statuts: Set, formats: Set, genre }
+// Un film sans durée connue est écarté dès qu'une durée minimale ou maximale est choisie.
+export function filtrer(films, {
+  texte = "", dureeMin = null, dureeMax = null, statuts = new Set(), formats = new Set(), genre = null,
+} = {}) {
+  const avecMax = dureeMax && dureeMax < DUREE_SANS_LIMITE;
+  const avecMin = dureeMin && dureeMin > DUREE_MIN_SANS_LIMITE;
   return films.filter((film) =>
     correspond(film, texte)
-    && (!dureeMax || dureeMax >= DUREE_SANS_LIMITE || (film.duree && film.duree <= dureeMax))
+    && (!avecMax || (film.duree && film.duree <= dureeMax))
+    && (!avecMin || (film.duree && film.duree >= dureeMin))
     && (!statuts.size || statuts.has(lireStatut(film)))
     && (!formats.size || (film.formats ?? []).some((f) => formats.has(f)))
     && (!genre || (film.genres ?? []).includes(genre)));

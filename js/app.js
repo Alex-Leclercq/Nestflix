@@ -3,7 +3,7 @@
 // construits avec el(), qui ne crée que des nœuds texte.
 
 import {
-  CLASSEMENTS, CLASSEMENT_PAR_DEFAUT, DUREE_SANS_LIMITE, FORMATS, LARGEUR_CONSEILLEE, STATUTS, afficheParDefaut, affichesProposees, choisirResultat, classer,
+  CLASSEMENTS, CLASSEMENT_PAR_DEFAUT, DUREE_MIN_SANS_LIMITE, DUREE_SANS_LIMITE, FORMATS, LARGEUR_CONSEILLEE, STATUTS, afficheParDefaut, affichesProposees, choisirResultat, classer,
   completerFiche, dateDuJour, lireLigneImport,
   ficheDepuisTmdb, ficheManuelle, filmsDuNom, filtrer, nomSaga, formaterDuree, genresPresents, identifiant, libelleClassification,
   libelleFormat, libelleStatut, lireStatut, pastilleClassification, sagasAPlusieursFilms,
@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.23";
+const VERSION = "0.4.24";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -84,7 +84,9 @@ const etat = {
   entrees: [], // [{ id, film, sha, jaquetteSha }]
   github: null,
   tmdb: null,
-  filtres: { texte: "", dureeMax: DUREE_SANS_LIMITE, statuts: new Set(), formats: new Set(), genre: null },
+  filtres: {
+    texte: "", dureeMin: DUREE_MIN_SANS_LIMITE, dureeMax: DUREE_SANS_LIMITE, statuts: new Set(), formats: new Set(), genre: null,
+  },
   classement: CLASSEMENT_PAR_DEFAUT,
   filtresOuverts: false,
   defilement: new Map(),
@@ -350,6 +352,8 @@ window.addEventListener("popstate", (evenement) => {
   afficher({ retour: true });
 });
 
+const dureeLimitee = (f) => f.dureeMin > DUREE_MIN_SANS_LIMITE || f.dureeMax < DUREE_SANS_LIMITE;
+
 // Étapes de liste (collection, incontournables) : chacune, une fois en cours, a sa propre entrée dans
 // l'historique (même adresse, marquée de son nom) ; le retour la défait au lieu de quitter l'écran
 // (ou de fermer l'application). Les entrées s'empilent dans l'ordre où on les a faites, et chaque
@@ -365,10 +369,10 @@ const ETAPES_LISTE = {
     active: () => etat.classement !== CLASSEMENT_PAR_DEFAUT,
     defaire: () => { etat.classement = CLASSEMENT_PAR_DEFAUT; },
   },
-  // Durée limitée par le curseur : plus de limite.
+  // Durée limitée par le curseur (minimum, maximum ou les deux) : plus de limite.
   duree: {
-    active: () => etat.filtres.dureeMax < DUREE_SANS_LIMITE,
-    defaire: () => { etat.filtres.dureeMax = DUREE_SANS_LIMITE; },
+    active: () => dureeLimitee(etat.filtres),
+    defaire: () => { etat.filtres.dureeMin = DUREE_MIN_SANS_LIMITE; etat.filtres.dureeMax = DUREE_SANS_LIMITE; },
   },
   // Panneau des filtres ouvert : il se referme (les filtres cochés restent actifs).
   filtres: {
@@ -520,18 +524,38 @@ function ecranCollection({ incontournables = false } = {}) {
     type: "search", classe: "recherche__champ", placeholder: "Titre, réalisateur, acteur, genre…",
     "aria-label": "Rechercher un film", valeur: f.texte, enterkeyhint: "search",
   });
+  // Curseur de durée à deux poignées : la gauche monte la durée minimale, la droite baisse la durée
+  // maximale. Deux curseurs superposés sur le même rail ; seules leurs poignées captent le doigt.
   const libelleDuree = el("span", { classe: "duree__valeur" });
-  const curseur = el("input", {
-    type: "range", classe: "duree__curseur", min: 60, max: DUREE_SANS_LIMITE, step: 5,
-    valeur: String(f.dureeMax), "aria-label": "Durée maximale",
+  const ECART_MIN = 10; // minutes au moins entre les deux poignées
+  const curseurDuree = (valeur, libelle) => el("input", {
+    type: "range", classe: "duree__curseur", min: DUREE_MIN_SANS_LIMITE, max: DUREE_SANS_LIMITE, step: 5,
+    valeur: String(valeur), "aria-label": libelle,
   });
+  const curseurMin = curseurDuree(f.dureeMin, "Durée minimale");
+  const curseurMax = curseurDuree(f.dureeMax, "Durée maximale");
+  const plage = el("div", { classe: "duree__plage" });
   const majLibelleDuree = () => {
-    libelleDuree.textContent = f.dureeMax >= DUREE_SANS_LIMITE ? "Toutes les durées" : `Moins de ${formaterDuree(f.dureeMax)}`;
-    libelleDuree.classList.toggle("duree__valeur--active", f.dureeMax < DUREE_SANS_LIMITE);
+    const avecMin = f.dureeMin > DUREE_MIN_SANS_LIMITE;
+    const avecMax = f.dureeMax < DUREE_SANS_LIMITE;
+    libelleDuree.textContent = avecMin && avecMax ? `Entre ${formaterDuree(f.dureeMin)} et ${formaterDuree(f.dureeMax)}`
+      : avecMin ? `Plus de ${formaterDuree(f.dureeMin)}`
+        : avecMax ? `Moins de ${formaterDuree(f.dureeMax)}` : "Toutes les durées";
+    libelleDuree.classList.toggle("duree__valeur--active", avecMin || avecMax);
+    // Partie colorée du rail, entre les deux poignées (en fraction de la course).
+    const position = (valeur) => (valeur - DUREE_MIN_SANS_LIMITE) / (DUREE_SANS_LIMITE - DUREE_MIN_SANS_LIMITE);
+    plage.style.setProperty("--debut", String(position(f.dureeMin)));
+    plage.style.setProperty("--fin", String(position(f.dureeMax)));
+  };
+  const remettreDuree = () => {
+    f.dureeMin = DUREE_MIN_SANS_LIMITE; f.dureeMax = DUREE_SANS_LIMITE;
+    curseurMin.value = String(f.dureeMin); curseurMax.value = String(f.dureeMax);
+    majLibelleDuree();
   };
   majLibelleDuree();
   const blocDuree = el("div", { classe: "duree" },
-    icone("horloge"), libelleDuree, curseur);
+    icone("horloge"), libelleDuree,
+    el("div", { classe: "duree__piste" }, el("div", { classe: "duree__rail" }), plage, curseurMin, curseurMax));
 
   const boutonFiltres = el("button", { type: "button", classe: "bouton-filtres", "aria-expanded": String(etat.filtresOuverts) },
     icone("filtres"), "Filtres", el("span", { classe: "bouton-filtres__nombre" }));
@@ -608,8 +632,8 @@ function ecranCollection({ incontournables = false } = {}) {
         el("button", {
           type: "button", classe: "bouton bouton--discret",
           onclick: () => {
-            f.statuts.clear(); f.formats.clear(); f.genre = null; f.texte = ""; f.dureeMax = DUREE_SANS_LIMITE;
-            champ.value = ""; curseur.value = String(DUREE_SANS_LIMITE); majLibelleDuree();
+            f.statuts.clear(); f.formats.clear(); f.genre = null; f.texte = "";
+            champ.value = ""; remettreDuree();
             construirePanneau(); majResultats(); suivreEtapes();
           },
         }, "Tout effacer"),
@@ -624,7 +648,7 @@ function ecranCollection({ incontournables = false } = {}) {
     const trouves = filtrer(base, incontournables ? { ...f, statuts: new Set() } : f);
     derniereListe = trouves;
     const actifs = (incontournables ? 0 : f.statuts.size) + f.formats.size + (f.genre ? 1 : 0)
-      + (f.dureeMax < DUREE_SANS_LIMITE ? 1 : 0);
+      + (dureeLimitee(f) ? 1 : 0);
     boutonFiltres.querySelector(".bouton-filtres__nombre").textContent = actifs ? String(actifs) : "";
     boutonFiltres.classList.toggle("bouton-filtres--actif", actifs > 0);
     const nom = incontournables ? "incontournable" : "film";
@@ -717,7 +741,23 @@ function ecranCollection({ incontournables = false } = {}) {
     clearTimeout(minuteur);
     minuteur = setTimeout(() => { f.texte = champ.value; majResultats(); suivreEtapes(); }, 150);
   });
-  curseur.addEventListener("input", () => { f.dureeMax = Number(curseur.value); majLibelleDuree(); majResultats(); suivreEtapes(); });
+  // Les poignées ne se croisent pas : au moins ECART_MIN minutes entre elles. La dernière touchée
+  // passe au-dessus, pour pouvoir la reprendre même quand les deux se touchent.
+  function bougerDuree(curseur) {
+    if (curseur === curseurMin) {
+      f.dureeMin = Math.min(Number(curseurMin.value), f.dureeMax - ECART_MIN);
+      curseurMin.value = String(f.dureeMin);
+    } else {
+      f.dureeMax = Math.max(Number(curseurMax.value), f.dureeMin + ECART_MIN);
+      curseurMax.value = String(f.dureeMax);
+    }
+    curseurMin.classList.toggle("duree__curseur--dessus", curseur === curseurMin);
+    curseurMax.classList.toggle("duree__curseur--dessus", curseur === curseurMax);
+    majLibelleDuree();
+    majResultats();
+    suivreEtapes();
+  }
+  for (const curseur of [curseurMin, curseurMax]) curseur.addEventListener("input", () => bougerDuree(curseur));
   selectClassement.addEventListener("change", () => {
     etat.classement = selectClassement.value;
     // Nouveau classement : toutes les sections repliées.
