@@ -14,7 +14,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.16";
+const VERSION = "0.4.17";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -531,7 +531,33 @@ function ecranCollection({ incontournables = false } = {}) {
   const compteur = el("p", { classe: "compteur" });
   const boutonHasard = el("button", { type: "button", classe: "bouton-hasard" }, icone("hasard"), "Au hasard");
   const resultats = el("div", { classe: "resultats" });
-  ajouterA(page, barre, el("div", { classe: "compteur-ligne" }, compteur, boutonHasard), resultats);
+  // Zone de la liste : grisée tant que le panneau des filtres est ouvert. Un toucher dessus
+  // referme seulement le panneau (aucun film ne s'ouvre).
+  const zoneListe = el("div", { classe: "zone-liste" },
+    el("div", { classe: "compteur-ligne" }, compteur, boutonHasard), resultats);
+  zoneListe.classList.toggle("zone-liste--voilee", etat.filtresOuverts);
+  zoneListe.addEventListener("click", (evenement) => {
+    if (!etat.filtresOuverts) return;
+    evenement.preventDefault();
+    evenement.stopPropagation();
+    // La liste ne doit pas sauter sous le doigt quand le panneau disparaît au-dessus d'elle.
+    const hautAvant = zoneListe.getBoundingClientRect().top;
+    basculerPanneau(false);
+    window.scrollBy(0, zoneListe.getBoundingClientRect().top - hautAvant);
+  }, true);
+  ajouterA(page, barre, zoneListe);
+
+  function basculerPanneau(ouvert) {
+    etat.filtresOuverts = ouvert;
+    panneau.hidden = !ouvert;
+    boutonFiltres.setAttribute("aria-expanded", String(ouvert));
+    zoneListe.classList.toggle("zone-liste--voilee", ouvert);
+    suivreEtapes();
+  }
+  // Bouton du bas du panneau : referme le panneau ; son texte donne le nombre de films trouvés.
+  const boutonVoir = el("button", {
+    type: "button", classe: "bouton bouton--principal", onclick: () => basculerPanneau(false),
+  });
 
   // Filtres du panneau : statuts (sauf pour les incontournables), formats, genre.
   const pastille = (libelle, actif, action) => el("button", {
@@ -559,14 +585,16 @@ function ecranCollection({ incontournables = false } = {}) {
           classe: "champ", onchange: (e) => { f.genre = e.target.value || null; majResultats(); },
         }, el("option", { value: "" }, "Tous les genres"),
         genres.map((g) => el("option", { value: g, selected: g === f.genre }, g)))),
-      el("button", {
-        type: "button", classe: "bouton bouton--discret",
-        onclick: () => {
-          f.statuts.clear(); f.formats.clear(); f.genre = null; f.texte = ""; f.dureeMax = DUREE_SANS_LIMITE;
-          champ.value = ""; curseur.value = String(DUREE_SANS_LIMITE); majLibelleDuree();
-          construirePanneau(); majResultats(); suivreEtapes();
-        },
-      }, "Tout effacer"));
+      el("div", { classe: "panneau-filtres__actions" },
+        el("button", {
+          type: "button", classe: "bouton bouton--discret",
+          onclick: () => {
+            f.statuts.clear(); f.formats.clear(); f.genre = null; f.texte = ""; f.dureeMax = DUREE_SANS_LIMITE;
+            champ.value = ""; curseur.value = String(DUREE_SANS_LIMITE); majLibelleDuree();
+            construirePanneau(); majResultats(); suivreEtapes();
+          },
+        }, "Tout effacer"),
+        boutonVoir));
   }
   construirePanneau();
 
@@ -584,6 +612,9 @@ function ecranCollection({ incontournables = false } = {}) {
       ? `${base.length} ${nom}${base.length > 1 ? "s" : ""}`
       : `${trouves.length} sur ${base.length} ${nom}${base.length > 1 ? "s" : ""}`;
     boutonHasard.disabled = !trouves.length;
+    boutonVoir.textContent = trouves.length
+      ? `Voir ${trouves.length > 1 ? `les ${trouves.length} ${nom}s` : `le ${nom}`}`
+      : "Aucun film";
 
     resultats.replaceChildren();
     if (!base.length) {
@@ -662,12 +693,7 @@ function ecranCollection({ incontournables = false } = {}) {
     majResultats();
     suivreEtapes();
   });
-  boutonFiltres.addEventListener("click", () => {
-    etat.filtresOuverts = !etat.filtresOuverts;
-    panneau.hidden = !etat.filtresOuverts;
-    boutonFiltres.setAttribute("aria-expanded", String(etat.filtresOuverts));
-    suivreEtapes();
-  });
+  boutonFiltres.addEventListener("click", () => basculerPanneau(!etat.filtresOuverts));
   boutonHasard.addEventListener("click", () => {
     if (!derniereListe.length) return;
     const film = derniereListe[Math.floor(Math.random() * derniereListe.length)];
