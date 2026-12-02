@@ -3,7 +3,7 @@
 // construits avec el(), qui ne crée que des nœuds texte.
 
 import {
-  CLASSEMENTS, DUREE_SANS_LIMITE, FORMATS, LARGEUR_CONSEILLEE, STATUTS, afficheParDefaut, affichesProposees, choisirResultat, classer,
+  CLASSEMENTS, CLASSEMENT_PAR_DEFAUT, DUREE_SANS_LIMITE, FORMATS, LARGEUR_CONSEILLEE, STATUTS, afficheParDefaut, affichesProposees, choisirResultat, classer,
   completerFiche, dateDuJour, lireLigneImport,
   ficheDepuisTmdb, ficheManuelle, filmsDuNom, filtrer, nomSaga, formaterDuree, genresPresents, identifiant, libelleClassification,
   libelleFormat, libelleStatut, lireStatut, pastilleClassification, sagasAPlusieursFilms,
@@ -14,7 +14,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.14";
+const VERSION = "0.4.15";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -84,7 +84,7 @@ const etat = {
   github: null,
   tmdb: null,
   filtres: { texte: "", dureeMax: DUREE_SANS_LIMITE, statuts: new Set(), formats: new Set(), genre: null },
-  classement: "titre",
+  classement: CLASSEMENT_PAR_DEFAUT,
   filtresOuverts: false,
   defilement: new Map(),
   // Sections ouvertes (Réalisateur, Genre, Saga, Statut) : toutes repliées au départ ; celles qu'on
@@ -257,6 +257,9 @@ window.addEventListener("touchcancel", () => { toucheEnCours = false; }, { passi
 // Chaque entrée de l'historique du navigateur porte son niveau dans la pile (history.state.niveau).
 let pile = [RACINE];
 let attenteRetour = null;
+// Dernier history.state connu : au retour, permet de savoir quelle étape de liste (recherche,
+// classement) l'entrée quittée portait.
+let etatHistorique = null;
 
 // Recule de n écrans dans l'historique du navigateur et attend qu'il ait fini.
 function reculer(n) {
@@ -285,6 +288,8 @@ async function naviguer(cible) {
 
 // Retour du téléphone (ou du navigateur).
 window.addEventListener("popstate", (evenement) => {
+  const quittee = etatHistorique ?? {};
+  etatHistorique = evenement.state;
   if (attenteRetour) {
     const resoudre = attenteRetour;
     attenteRetour = null;
@@ -302,20 +307,48 @@ window.addEventListener("popstate", (evenement) => {
     while (pile.length < niveau + 1) pile.push(adresse);
     pile[niveau] = adresse;
   }
-  // Retour depuis une recherche en cours (voir suivreRecherche) : le texte est effacé, la liste
-  // complète réaffichée en haut, et on reste sur l'écran. Le retour suivant reprend son chemin habituel.
-  if (!evenement.state?.recherche && etat.filtres.texte.trim() && adresse === routeAffichee
-    && ["collection", "incontournables"].includes(routeActuelle().nom)) {
-    etat.filtres.texte = "";
-    etat.defilement.delete(adresse);
-    routeAffichee = null;
-    afficher();
-    return;
+  // Retour depuis une étape de liste (voir suivreEtapes) : une recherche en cours est effacée, un
+  // classement autre que Titre revient à Titre. On reste sur l'écran, la liste réaffichée en haut ;
+  // le retour suivant défait l'étape d'avant, puis reprend son chemin habituel.
+  if (adresse === routeAffichee && ["collection", "incontournables"].includes(routeActuelle().nom)) {
+    let change = false;
+    if (quittee.recherche && !evenement.state?.recherche && etat.filtres.texte.trim()) {
+      etat.filtres.texte = "";
+      change = true;
+    }
+    if (quittee.classement && !evenement.state?.classement && etat.classement !== CLASSEMENT_PAR_DEFAUT) {
+      etat.classement = CLASSEMENT_PAR_DEFAUT;
+      change = true;
+    }
+    // Étapes défaites à la main entre-temps : leurs entrées n'ont plus rien à défaire, on les retire
+    // pour que le prochain retour ne tombe pas dans le vide.
+    nettoyerEtapes();
+    if (change) {
+      etat.defilement.delete(adresse);
+      routeAffichee = null;
+      afficher();
+      return;
+    }
   }
   // Fermeture de la visionneuse : même écran, rien à redessiner.
   if (evenement.state?.visionneuse || normaliserAdresse(location.hash) === routeAffichee) return;
   afficher({ retour: true });
 });
+
+// Étapes de liste (voir suivreEtapes) : une recherche en cours, un classement autre que Titre.
+const ETAPES_LISTE = {
+  recherche: () => Boolean(etat.filtres.texte.trim()),
+  classement: () => etat.classement !== CLASSEMENT_PAR_DEFAUT,
+};
+
+// Retire les entrées du dessus dont l'étape n'est plus en cours, et efface la marque des autres.
+async function nettoyerEtapes() {
+  while (history.state?.derniere && !ETAPES_LISTE[history.state.derniere]?.()) await reculer(1);
+  const courant = history.state ?? {};
+  const inactives = Object.keys(ETAPES_LISTE).filter((etape) => courant[etape] && !ETAPES_LISTE[etape]());
+  if (inactives.length) history.replaceState({ ...courant, ...Object.fromEntries(inactives.map((e) => [e, false])) }, "");
+  etatHistorique = history.state;
+}
 
 // Adresse changée à la main : nouvel écran au-dessus de la pile.
 window.addEventListener("hashchange", () => {
@@ -354,6 +387,7 @@ function routeActuelle() {
 
 // retour : l'écran est réaffiché par le bouton retour (et non ouvert de nouveau).
 async function afficher({ retour = false } = {}) {
+  etatHistorique = history.state;
   if (routeAffichee) etat.defilement.set(routeAffichee, window.scrollY);
   const route = routeActuelle();
   routeAffichee = normaliserAdresse(location.hash);
@@ -494,7 +528,7 @@ function ecranCollection({ incontournables = false } = {}) {
         onclick: () => {
           f.statuts.clear(); f.formats.clear(); f.genre = null; f.texte = ""; f.dureeMax = DUREE_SANS_LIMITE;
           champ.value = ""; curseur.value = String(DUREE_SANS_LIMITE); majLibelleDuree();
-          construirePanneau(); majResultats(); suivreRecherche();
+          construirePanneau(); majResultats(); suivreEtapes();
         },
       }, "Tout effacer"));
   }
@@ -574,18 +608,33 @@ function ecranCollection({ incontournables = false } = {}) {
   // Une recherche en cours a sa propre entrée dans l'historique (même adresse, marquée « recherche ») :
   // le retour l'efface au lieu de quitter l'écran (ou de fermer l'application). Les filtres du
   // panneau ne sont pas concernés. Le champ vidé à la main retire l'entrée.
-  function suivreRecherche() {
-    if (f.texte.trim() && !history.state?.recherche) history.pushState({ ...history.state, recherche: true }, "");
-    else if (!f.texte.trim() && history.state?.recherche) reculer(1);
+  // De même, un classement autre que Titre a son entrée (marquée « classement ») : le retour
+  // revient au classement par titre. Les entrées s'empilent dans l'ordre où on les a faites, et
+  // chaque retour défait la dernière. Revenir à la main en arrière (champ vidé, Titre rechoisi)
+  // retire l'entrée correspondante.
+  async function suivreEtapes() {
+    const etapes = [["recherche", Boolean(f.texte.trim())], ["classement", etat.classement !== CLASSEMENT_PAR_DEFAUT]];
+    for (const [etape, active] of etapes) {
+      const courant = history.state ?? {};
+      if (active && !courant[etape]) {
+        history.pushState({ ...courant, [etape]: true, derniere: etape }, "");
+      } else if (!active && courant[etape]) {
+        // L'entrée du dessus est celle de cette étape : on la retire ; sinon (étape faite avant une
+        // autre), on efface seulement sa marque.
+        if (courant.derniere === etape) await reculer(1);
+        else history.replaceState({ ...courant, [etape]: false }, "");
+      }
+      etatHistorique = history.state;
+    }
   }
 
   let minuteur = null;
   champ.addEventListener("input", () => {
     clearTimeout(minuteur);
-    minuteur = setTimeout(() => { f.texte = champ.value; majResultats(); suivreRecherche(); }, 150);
+    minuteur = setTimeout(() => { f.texte = champ.value; majResultats(); suivreEtapes(); }, 150);
   });
   curseur.addEventListener("input", () => { f.dureeMax = Number(curseur.value); majLibelleDuree(); majResultats(); });
-  selectClassement.addEventListener("change", () => { etat.classement = selectClassement.value; majResultats(); });
+  selectClassement.addEventListener("change", () => { etat.classement = selectClassement.value; majResultats(); suivreEtapes(); });
   boutonFiltres.addEventListener("click", () => {
     etat.filtresOuverts = !etat.filtresOuverts;
     panneau.hidden = !etat.filtresOuverts;
