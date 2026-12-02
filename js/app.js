@@ -7,6 +7,7 @@ import {
   completerFiche, dateDuJour, lireLigneImport,
   ficheDepuisTmdb, ficheManuelle, filmsDuNom, filtrer, nomSaga, formaterDuree, genresPresents, identifiant, libelleClassification,
   libelleFormat, libelleStatut, lireStatut, pastilleClassification, sagasAPlusieursFilms,
+  memeTitre,
 } from "./films.js";
 import { ErreurGitHub, creerClientGitHub } from "./github.js";
 import { ouvrirStockage } from "./stockage.js";
@@ -14,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.18";
+const VERSION = "0.4.21";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -936,7 +937,10 @@ function ecranFilm(id) {
   const { film } = entree;
   // Les pays de production restent dans la fiche (et la recherche) mais ne sont pas affichés.
   const infos = [film.annee, formaterDuree(film.duree)].filter(Boolean);
-  const titreAnglais = film.titreAnglais && ![film.titre, film.titreOriginal].includes(film.titreAnglais) ? film.titreAnglais : null;
+  // Titres VO et anglais : seulement s'ils diffèrent vraiment (pas d'une simple majuscule ou d'un accent).
+  const titreOriginal = film.titreOriginal && !memeTitre(film.titreOriginal, film.titre) ? film.titreOriginal : null;
+  const titreAnglais = film.titreAnglais && ![film.titre, film.titreOriginal].some((t) => memeTitre(t, film.titreAnglais))
+    ? film.titreAnglais : null;
 
   // Statut : quatre boutons, l'actuel est coché.
   const boutonsStatut = STATUTS.map((s) => el("button", {
@@ -1012,7 +1016,7 @@ function ecranFilm(id) {
       jaquetteAgrandissable(entree),
       el("div", { classe: "film-haut__infos" },
         el("h1", { classe: "film-titre" }, film.titre),
-        film.titreOriginal ? el("p", { classe: "film-autre-titre" }, el("span", { classe: "film-autre-titre__langue" }, "VO"), film.titreOriginal) : null,
+        titreOriginal ? el("p", { classe: "film-autre-titre" }, el("span", { classe: "film-autre-titre__langue" }, "VO"), titreOriginal) : null,
         titreAnglais ? el("p", { classe: "film-autre-titre" }, el("span", { classe: "film-autre-titre__langue" }, "EN"), titreAnglais) : null,
         infos.length ? el("p", { classe: "film-infos" }, infos.join(" · ")) : null,
         film.formats?.length || film.classification ? el("div", { classe: "etiquettes" },

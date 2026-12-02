@@ -146,7 +146,7 @@ export function ficheDepuisTmdb(details, { formats = [], statut = "pas-vu", date
     .map((p) => ({ nom: p.name, role: texteOuNull(p.character) }));
   return {
     titre,
-    titreOriginal: original && original !== titre ? original : null,
+    titreOriginal: original && !memeTitre(original, titre) ? original : null,
     titreAnglais: titreAnglaisTmdb(details),
     annee,
     dateSortie,
@@ -276,6 +276,9 @@ export function filtrer(films, { texte = "", dureeMax = null, statuts = new Set(
     && (!formats.size || (film.formats ?? []).some((f) => formats.has(f)))
     && (!genre || (film.genres ?? []).includes(genre)));
 }
+
+// Deux titres identiques à une majuscule ou un accent près (« A Star is Born » / « A Star Is Born »).
+export const memeTitre = (a, b) => !!a && !!b && a.trim().localeCompare(b.trim(), "fr", { sensitivity: "base" }) === 0;
 
 const comparerTextes = (a, b) => a.localeCompare(b, "fr", { sensitivity: "base", numeric: true });
 const comparerTitres = (a, b) => comparerTextes(a.titre, b.titre);
