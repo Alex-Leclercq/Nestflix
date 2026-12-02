@@ -225,6 +225,7 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
   margin-top: 10px;
   color: var(--texte-doux);
 }
+.panneau-filtres .duree { margin-top: 0; }
 .duree__valeur { font-size: 0.92rem; }
 .duree__valeur--active { color: var(--miel); font-weight: 600; }
 .duree__curseur {

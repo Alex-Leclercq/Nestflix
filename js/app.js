@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.21";
+const VERSION = "0.4.22";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -541,7 +541,6 @@ function ecranCollection({ incontournables = false } = {}) {
 
   const barre = el("div", { classe: "barre-outils" },
     el("label", { classe: "recherche" }, icone("recherche"), champ),
-    blocDuree,
     el("div", { classe: "barre-outils__ligne" }, boutonFiltres,
       el("label", { classe: "classement__libelle" }, "Classer par", selectClassement)),
     panneau);
@@ -603,6 +602,8 @@ function ecranCollection({ incontournables = false } = {}) {
           classe: "champ", onchange: (e) => { f.genre = e.target.value || null; majResultats(); },
         }, el("option", { value: "" }, "Tous les genres"),
         genres.map((g) => el("option", { value: g, selected: g === f.genre }, g)))),
+      // Durée maximale : dans le panneau pour alléger l'écran ; une limite compte comme un filtre actif.
+      el("div", { classe: "groupe-filtres" }, el("span", { classe: "groupe-filtres__titre" }, "Durée"), blocDuree),
       el("div", { classe: "panneau-filtres__actions" },
         el("button", {
           type: "button", classe: "bouton bouton--discret",
@@ -622,7 +623,8 @@ function ecranCollection({ incontournables = false } = {}) {
     const base = incontournables ? tous.filter((film) => lireStatut(film) === "incontournable") : tous;
     const trouves = filtrer(base, incontournables ? { ...f, statuts: new Set() } : f);
     derniereListe = trouves;
-    const actifs = (incontournables ? 0 : f.statuts.size) + f.formats.size + (f.genre ? 1 : 0);
+    const actifs = (incontournables ? 0 : f.statuts.size) + f.formats.size + (f.genre ? 1 : 0)
+      + (f.dureeMax < DUREE_SANS_LIMITE ? 1 : 0);
     boutonFiltres.querySelector(".bouton-filtres__nombre").textContent = actifs ? String(actifs) : "";
     boutonFiltres.classList.toggle("bouton-filtres--actif", actifs > 0);
     const nom = incontournables ? "incontournable" : "film";
