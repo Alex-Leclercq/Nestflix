@@ -14,7 +14,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.19";
+const VERSION = "0.4.20";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -715,6 +715,13 @@ function ecranCollection({ incontournables = false } = {}) {
   return page;
 }
 
+// Couleur de l'étiquette d'âge : TP vert, -10 bleu, -12 jaune-orangé, -16 rouge, -18 violet.
+function classeAge(code) {
+  const pastille = pastilleClassification(code);
+  const niveau = pastille === "TP" ? "tp" : pastille.replace("-", "");
+  return ["tp", "10", "12", "16", "18"].includes(niveau) ? `etiquette--age-${niveau}` : "";
+}
+
 const BADGES_STATUT = { incontournable: "etoile", "a-revoir": "revoir", vu: "coche" };
 
 function carteFilm(entree) {
@@ -1009,7 +1016,7 @@ function ecranFilm(id) {
         film.formats?.length || film.classification ? el("div", { classe: "etiquettes" },
           (film.formats ?? []).map((x) => el("span", { classe: `etiquette etiquette--${x}` }, libelleFormat(x))),
           film.classification ? el("span", {
-            classe: "etiquette etiquette--classification", title: libelleClassification(film.classification),
+            classe: `etiquette etiquette--classification ${classeAge(film.classification)}`, title: libelleClassification(film.classification),
             "aria-label": libelleClassification(film.classification),
           }, pastilleClassification(film.classification)) : null) : null,
         film.genres?.length ? el("p", { classe: "film-genres" }, film.genres.join(", ")) : null)),

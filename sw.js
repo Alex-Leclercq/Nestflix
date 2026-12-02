@@ -1,7 +1,7 @@
 // Nestflix – service worker : rend l'application utilisable hors ligne.
 // Changer CACHE à chaque version pour que les téléphones récupèrent les nouveaux fichiers.
 
-const CACHE = "nestflix-v0.4.19";
+const CACHE = "nestflix-v0.4.20";
 
 const FICHIERS_APPLICATION = [
   "./",
