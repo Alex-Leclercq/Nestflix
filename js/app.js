@@ -14,7 +14,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.17";
+const VERSION = "0.4.18";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -214,12 +214,29 @@ async function urlJaquette(entree) {
         await etat.stockage.ecrireJaquette(sha, octets);
       }
       if (!octets) return null;
+      // La lecture groupée du démarrage a pu la préparer entre-temps.
+      if (urlsJaquettes.has(sha)) return urlsJaquettes.get(sha);
       const url = URL.createObjectURL(new Blob([octets], { type: typeImage(entree.film.jaquette) }));
       urlsJaquettes.set(sha, url);
       return url;
     })().finally(() => enTelechargement.delete(sha)));
   }
   return enTelechargement.get(sha).catch(() => null);
+}
+
+// Au démarrage : toutes les jaquettes déjà sur le téléphone sont lues d'un coup, avant d'afficher
+// la liste, pour que les cartes montrent directement leur image. On n'attend pas plus de delaiMax
+// millisecondes : au-delà, la liste s'affiche et les images arrivent dès que la lecture se termine.
+async function prechargerJaquettes(delaiMax = 400) {
+  const lecture = etat.stockage.lireToutesJaquettes().then((octetsParSha) => {
+    for (const entree of etat.entrees) {
+      const sha = entree.jaquetteSha;
+      const octets = sha ? octetsParSha.get(sha) : null;
+      if (!octets || urlsJaquettes.has(sha)) continue;
+      urlsJaquettes.set(sha, URL.createObjectURL(new Blob([octets], { type: typeImage(entree.film.jaquette) })));
+    }
+  }).catch(() => {});
+  await Promise.race([lecture, new Promise((resoudre) => setTimeout(resoudre, delaiMax))]);
 }
 
 function chargerJaquettesManquantes() {
@@ -231,14 +248,15 @@ function jaquette(entree, classe = "jaquette") {
   const cadre = el("div", { classe: `${classe} jaquette--vide` },
     el("span", { classe: "jaquette__titre" }, entree.film.titre));
   const url = urlsJaquettes.get(entree.jaquetteSha);
-  const poser = (adresse) => {
+  // enRetard : l'image n'était pas prête à l'affichage de la carte ; elle apparaît en fondu.
+  const poser = (adresse, enRetard) => {
     if (!adresse) return;
-    const image = el("img", { src: adresse, alt: "", decoding: "async" });
+    const image = el("img", { src: adresse, alt: "", decoding: "async", classe: enRetard ? "apparition" : null });
     cadre.replaceChildren(image);
     cadre.classList.remove("jaquette--vide");
   };
-  if (url) poser(url);
-  else if (entree.jaquetteSha) urlJaquette(entree).then(poser);
+  if (url) poser(url, false);
+  else if (entree.jaquetteSha) urlJaquette(entree).then((adresse) => poser(adresse, true));
   return cadre;
 }
 
@@ -1835,6 +1853,7 @@ async function demarrer() {
   etat.stockage = await ouvrirStockage();
   await chargerReglages();
   await rechargerFilms();
+  await prechargerJaquettes();
   navigator.storage?.persist?.().catch(() => {});
   initialiserHistorique();
   window.addEventListener("online", () => { majBadges(); synchroniser(); });

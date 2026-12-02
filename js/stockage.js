@@ -56,6 +56,17 @@ function creerStockage(base) {
 
     lireJaquette: (sha) => lire("jaquettes", sha),
     ecrireJaquette: (sha, octets) => ecrire("jaquettes", octets, sha),
+    // Toutes les jaquettes en une seule lecture (bien plus rapide que de les lire une par une) :
+    // Map sha → octets.
+    lireToutesJaquettes: () => new Promise((resoudre, rejeter) => {
+      const transaction = base.transaction("jaquettes", "readonly");
+      const magasin = transaction.objectStore("jaquettes");
+      const cles = magasin.getAllKeys();
+      const valeurs = magasin.getAll();
+      transaction.oncomplete = () => resoudre(new Map(cles.result.map((cle, i) => [cle, valeurs.result[i]])));
+      transaction.onerror = () => rejeter(transaction.error);
+      transaction.onabort = () => rejeter(transaction.error);
+    }),
 
     fermer: () => base.close(),
   };

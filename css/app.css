@@ -411,7 +411,9 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
   background: var(--surface);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
 }
-.jaquette img { width: 100%; height: 100%; object-fit: cover; display: block; animation: apparition 0.25s ease-out; }
+.jaquette img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Fondu seulement pour une image arrivée après l'affichage de sa carte. */
+.jaquette img.apparition { animation: apparition 0.25s ease-out; }
 .jaquette--vide {
   display: grid;
   place-items: center;
