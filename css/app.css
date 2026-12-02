@@ -821,6 +821,18 @@ body.plein-ecran .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
 .etiquette--age-12 { border-color: #8a6a2a; color: #f3cf86; }
 .etiquette--age-16 { border-color: #8a3a4c; color: #ffb3bf; }
 .etiquette--age-18 { border-color: #6a3a8a; color: #d7b3f5; }
+
+/* Pastilles du filtre Âge : aux couleurs des étiquettes ; cochées, fond plein de la même couleur. */
+.pastille--age-tp { border-color: #2f6b45; color: #9be0b4; }
+.pastille--age-10 { border-color: #2f5b8a; color: #a9cdf5; }
+.pastille--age-12 { border-color: #8a6a2a; color: #f3cf86; }
+.pastille--age-16 { border-color: #8a3a4c; color: #ffb3bf; }
+.pastille--age-18 { border-color: #6a3a8a; color: #d7b3f5; }
+.pastille--age-tp[aria-pressed="true"] { background: #9be0b4; border-color: #9be0b4; color: #10261a; }
+.pastille--age-10[aria-pressed="true"] { background: #a9cdf5; border-color: #a9cdf5; color: #0f2236; }
+.pastille--age-12[aria-pressed="true"] { background: #f3cf86; border-color: #f3cf86; color: #2e2208; }
+.pastille--age-16[aria-pressed="true"] { background: #ffb3bf; border-color: #ffb3bf; color: #3a0f19; }
+.pastille--age-18[aria-pressed="true"] { background: #d7b3f5; border-color: #d7b3f5; color: #24103a; }
 .slogan { margin: 0 0 10px; font-family: var(--police-titre); font-style: italic; font-size: 1.05rem; color: var(--miel); }
 
 /* ---------- Import d'une liste, changement de jaquette ---------- */
