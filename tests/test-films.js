@@ -2,7 +2,7 @@
 // Ouvrir tests/test-films.html avec le serveur local.
 
 import {
-  afficheParDefaut, affichesProposees, filmsDuNom, premiereSortieCinema, choisirResultat, classer, completerFiche, lireLigneImport, libelleClassification, sagasAPlusieursFilms, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
+  afficheParDefaut, affichesProposees, filmsDuNom, premiereSortieCinema, choisirResultat, classer, completerFiche, lireLigneImport, libelleClassification, sagasAPlusieursFilms, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut, memeTitre,
 } from "../js/films.js";
 import { chaineNavigation } from "../js/navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "../js/synchro.js";
@@ -113,6 +113,17 @@ const tests = {
     egal(fiche.classification, "12");
     egal(fiche.slogan, "Au-delà de la peur, le destin vous attend.");
     egal(fiche.bandeAnnonce, "https://www.youtube.com/watch?v=trailerFR1");
+  },
+
+  "Titre VO ignoré s'il ne diffère que par une majuscule ou un accent"() {
+    egal(memeTitre("A Star is Born", "A Star Is Born"), true);
+    egal(memeTitre("Alexandre le Bienheureux", "Alexandre le bienheureux"), true);
+    egal(memeTitre("Les Evades", "Les Évadés"), true);
+    egal(memeTitre("Léon", "Leon: The Professional"), false);
+    egal(memeTitre(null, "Bambi"), false);
+    egal(ficheDepuisTmdb({ title: "A Star is Born", original_title: "A Star Is Born", original_language: "en" }).titreOriginal, null);
+    egal(ficheDepuisTmdb({ title: "Les Évadés", original_title: "The Shawshank Redemption", original_language: "en" }).titreOriginal,
+      "The Shawshank Redemption");
   },
 
   "TMDB : sans traduction anglaise, titre original d'un film anglais ; sinon rien"() {
