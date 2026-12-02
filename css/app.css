@@ -228,13 +228,61 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
 .panneau-filtres .duree { margin-top: 0; }
 .duree__valeur { font-size: 0.92rem; }
 .duree__valeur--active { color: var(--miel); font-weight: 600; }
-.duree__curseur {
-  grid-column: 1 / -1;
-  width: 100%;
-  height: 32px;
-  margin: 0;
-  accent-color: var(--miel);
+/* Curseur à deux poignées : deux curseurs superposés ; leurs rails sont transparents et ne
+   captent pas le doigt, seules les poignées le font. */
+.duree__piste { --poignee: 24px; position: relative; grid-column: 1 / -1; height: 36px; }
+.duree__rail, .duree__plage {
+  position: absolute;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
 }
+.duree__rail { left: calc(var(--poignee) / 2); right: calc(var(--poignee) / 2); background: var(--bordure); }
+.duree__plage {
+  --debut: 0;
+  --fin: 1;
+  left: calc(var(--poignee) / 2 + (100% - var(--poignee)) * var(--debut));
+  width: calc((100% - var(--poignee)) * (var(--fin) - var(--debut)));
+  background: var(--miel);
+}
+.duree__curseur {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: none;
+  pointer-events: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.duree__curseur--dessus { z-index: 1; }
+.duree__curseur::-webkit-slider-runnable-track { height: 100%; background: none; }
+.duree__curseur::-moz-range-track { background: none; }
+.duree__curseur::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: auto;
+  width: var(--poignee);
+  height: var(--poignee);
+  margin-top: calc((36px - var(--poignee)) / 2);
+  border-radius: 50%;
+  border: 3px solid var(--surface);
+  background: var(--miel);
+  cursor: pointer;
+}
+.duree__curseur::-moz-range-thumb {
+  pointer-events: auto;
+  width: var(--poignee);
+  height: var(--poignee);
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 3px solid var(--surface);
+  background: var(--miel);
+  cursor: pointer;
+}
+.duree__curseur:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--texte); outline-offset: 2px; }
 
 .barre-outils__ligne {
   display: flex;
