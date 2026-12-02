@@ -14,7 +14,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.9";
+const VERSION = "0.4.10";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -297,7 +297,7 @@ window.addEventListener("popstate", (evenement) => {
   }
   // Fermeture de la visionneuse : même écran, rien à redessiner.
   if (evenement.state?.visionneuse || normaliserAdresse(location.hash) === routeAffichee) return;
-  afficher();
+  afficher({ retour: true });
 });
 
 // Adresse changée à la main : nouvel écran au-dessus de la pile.
@@ -335,7 +335,8 @@ function routeActuelle() {
   return { nom: morceaux[0] || "collection", parametre: morceaux[1] ?? null };
 }
 
-async function afficher() {
+// retour : l'écran est réaffiché par le bouton retour (et non ouvert de nouveau).
+async function afficher({ retour = false } = {}) {
   if (routeAffichee) etat.defilement.set(routeAffichee, window.scrollY);
   const route = routeActuelle();
   routeAffichee = normaliserAdresse(location.hash);
@@ -362,9 +363,11 @@ async function afficher() {
     default: contenu.append(ecranCollection());
   }
   // Les listes (collection, incontournables) reviennent là où on les avait laissées ;
-  // tous les autres écrans (fiche d'un film…) s'ouvrent toujours en haut de la page.
+  // la fiche d'un film aussi, mais seulement au retour (depuis la page d'un acteur, d'une saga…) :
+  // ouverte de nouveau, elle part du haut, comme tous les autres écrans.
   const liste = ["collection", "incontournables", "nom"].includes(route.nom);
-  const position = liste ? etat.defilement.get(routeAffichee) ?? 0 : 0;
+  const retourSurFiche = retour && route.nom === "film";
+  const position = liste || retourSurFiche ? etat.defilement.get(routeAffichee) ?? 0 : 0;
   placerLaPage(position);
 }
 
