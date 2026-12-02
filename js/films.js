@@ -24,6 +24,8 @@ export const CLASSEMENTS = [
   { valeur: "statut", libelle: "Statut" },
   { valeur: "ajout", libelle: "Ajout récent" },
 ];
+// Classement à l'ouverture, et celui où ramène le retour depuis un autre classement.
+export const CLASSEMENT_PAR_DEFAUT = "titre";
 
 // Durée maximale proposée par le curseur ; au-delà, toutes les durées sont acceptées.
 export const DUREE_SANS_LIMITE = 185;
