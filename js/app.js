@@ -14,7 +14,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.10";
+const VERSION = "0.4.11";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -295,6 +295,16 @@ window.addEventListener("popstate", (evenement) => {
     while (pile.length < niveau + 1) pile.push(adresse);
     pile[niveau] = adresse;
   }
+  // Retour depuis une recherche en cours (voir suivreRecherche) : le texte est effacé, la liste
+  // complète réaffichée en haut, et on reste sur l'écran. Le retour suivant reprend son chemin habituel.
+  if (!evenement.state?.recherche && etat.filtres.texte.trim() && adresse === routeAffichee
+    && ["collection", "incontournables"].includes(routeActuelle().nom)) {
+    etat.filtres.texte = "";
+    etat.defilement.delete(adresse);
+    routeAffichee = null;
+    afficher();
+    return;
+  }
   // Fermeture de la visionneuse : même écran, rien à redessiner.
   if (evenement.state?.visionneuse || normaliserAdresse(location.hash) === routeAffichee) return;
   afficher({ retour: true });
@@ -477,7 +487,7 @@ function ecranCollection({ incontournables = false } = {}) {
         onclick: () => {
           f.statuts.clear(); f.formats.clear(); f.genre = null; f.texte = ""; f.dureeMax = DUREE_SANS_LIMITE;
           champ.value = ""; curseur.value = String(DUREE_SANS_LIMITE); majLibelleDuree();
-          construirePanneau(); majResultats();
+          construirePanneau(); majResultats(); suivreRecherche();
         },
       }, "Tout effacer"));
   }
@@ -518,10 +528,18 @@ function ecranCollection({ incontournables = false } = {}) {
     }
   }
 
+  // Une recherche en cours a sa propre entrée dans l'historique (même adresse, marquée « recherche ») :
+  // le retour l'efface au lieu de quitter l'écran (ou de fermer l'application). Les filtres du
+  // panneau ne sont pas concernés. Le champ vidé à la main retire l'entrée.
+  function suivreRecherche() {
+    if (f.texte.trim() && !history.state?.recherche) history.pushState({ ...history.state, recherche: true }, "");
+    else if (!f.texte.trim() && history.state?.recherche) reculer(1);
+  }
+
   let minuteur = null;
   champ.addEventListener("input", () => {
     clearTimeout(minuteur);
-    minuteur = setTimeout(() => { f.texte = champ.value; majResultats(); }, 150);
+    minuteur = setTimeout(() => { f.texte = champ.value; majResultats(); suivreRecherche(); }, 150);
   });
   curseur.addEventListener("input", () => { f.dureeMax = Number(curseur.value); majLibelleDuree(); majResultats(); });
   selectClassement.addEventListener("change", () => { etat.classement = selectClassement.value; majResultats(); });
