@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.22";
+const VERSION = "0.4.23";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -88,10 +88,10 @@ const etat = {
   classement: CLASSEMENT_PAR_DEFAUT,
   filtresOuverts: false,
   defilement: new Map(),
-  // Sections ouvertes (Réalisateur, Genre, Saga, Statut) : toutes repliées au départ ; celles qu'on
-  // ouvre sont gardées par liste et par classement tant que l'application est ouverte (aller voir
-  // une fiche puis revenir les retrouve ouvertes).
-  sectionsOuvertes: new Map(),
+  // Section ouverte (Réalisateur, Genre, Saga, Statut…) : une seule à la fois, comme les catégories
+  // de CuiCui Cooking. Toutes repliées au départ et à chaque changement de classement ; gardée par
+  // liste tant que l'application est ouverte (aller voir une fiche puis revenir la retrouve ouverte).
+  sectionsOuvertes: new Map(), // liste → titre de la section ouverte
   // Pendant une recherche texte, tout est déplié au départ pour voir les résultats ; les sections
   // repliées pendant cette recherche sont oubliées quand le texte change.
   plisRecherche: { texte: "", titres: new Set() },
@@ -650,15 +650,17 @@ function ecranCollection({ incontournables = false } = {}) {
     const sections = classer(trouves, etat.classement, sagasAPlusieursFilms(tous));
     // Une seule section (recherche très précise…) : elle reste simplement ouverte, sans pliage.
     const pliable = sections.length > 1;
+    grilles.clear();
     for (const section of sections) {
       const plie = pliable && estPliee(section.titre);
       const grille = el("div", { classe: "grille", hidden: plie }, section.films.map((film) => carteFilm(entreeDe(film.id))));
+      grilles.set(section.titre, grille);
       if (section.titre) {
         const nombre = el("span", { classe: "section-titre__nombre" }, String(section.films.length));
         resultats.append(el("h2", { classe: "section-titre" }, pliable
           ? el("button", {
             type: "button", classe: "section-titre__plier", "aria-expanded": String(!plie),
-            onclick: (evenement) => plierSection(section.titre, grille, evenement.currentTarget),
+            onclick: () => plierSection(section.titre),
           }, el("span", { classe: "chevron", "aria-hidden": "true" }), section.titre, nombre)
           : [section.titre, nombre]));
       }
@@ -666,30 +668,46 @@ function ecranCollection({ incontournables = false } = {}) {
     }
   }
 
-  // Pliage libre : chaque titre de section plie ou déplie ses films, indépendamment des autres.
-  // Hors recherche, toutes les sections sont repliées au départ : on ouvre celles qu'on veut voir.
-  // Pendant une recherche, tout est déplié au départ. Seule la grille est masquée : le titre touché
-  // reste à sa place à l'écran.
-  // titresBascules : les sections dont l'état diffère de l'état de départ (ouvertes hors recherche,
-  // repliées pendant une recherche).
-  function titresBascules() {
+  // Hors recherche : accordéon, comme les catégories de CuiCui Cooking. Toutes les sections sont
+  // repliées ; en ouvrir une referme celle qui était ouverte, puis elle glisse en haut de l'écran,
+  // juste sous l'en-tête, avec ses films en dessous.
+  // Pendant une recherche : tout est déplié au départ, et chaque section se plie librement
+  // (pliages oubliés quand le texte change).
+  const grilles = new Map(); // titre de section → sa grille de films
+  const liste = incontournables ? "incontournables" : "collection";
+  const enRecherche = () => Boolean(f.texte.trim());
+  function plisDeLaRecherche() {
     const texte = f.texte.trim();
-    if (texte) {
-      if (etat.plisRecherche.texte !== texte) etat.plisRecherche = { texte, titres: new Set() };
-      return etat.plisRecherche.titres;
-    }
-    const cle = `${incontournables ? "incontournables" : "collection"}|${etat.classement}`;
-    if (!etat.sectionsOuvertes.has(cle)) etat.sectionsOuvertes.set(cle, new Set());
-    return etat.sectionsOuvertes.get(cle);
+    if (etat.plisRecherche.texte !== texte) etat.plisRecherche = { texte, titres: new Set() };
+    return etat.plisRecherche.titres;
   }
-  const plieesAuDepart = () => !f.texte.trim();
-  const estPliee = (titre) => titresBascules().has(titre) !== plieesAuDepart();
-  function plierSection(titre, grille, bouton) {
-    const bascules = titresBascules();
-    if (!bascules.delete(titre)) bascules.add(titre);
-    const plie = estPliee(titre);
-    grille.hidden = plie;
-    bouton.setAttribute("aria-expanded", String(!plie));
+  const estPliee = (titre) => enRecherche()
+    ? plisDeLaRecherche().has(titre)
+    : etat.sectionsOuvertes.get(liste) !== titre;
+
+  function plierSection(titre) {
+    const ouvrir = estPliee(titre);
+    if (enRecherche()) {
+      const plis = plisDeLaRecherche();
+      if (!plis.delete(titre)) plis.add(titre);
+    } else {
+      etat.sectionsOuvertes.set(liste, ouvrir ? titre : null);
+    }
+    // Le titre touché reste d'abord à sa place pendant que l'autre section se replie…
+    const titreTouche = () => grilles.get(titre)?.previousElementSibling;
+    const avant = titreTouche()?.getBoundingClientRect().top;
+    for (const [autre, grille] of grilles) {
+      const plie = estPliee(autre);
+      grille.hidden = plie;
+      grille.previousElementSibling?.querySelector(".section-titre__plier")?.setAttribute("aria-expanded", String(!plie));
+    }
+    if (avant === undefined) return;
+    window.scrollBy(0, titreTouche().getBoundingClientRect().top - avant);
+    // … puis, hors recherche, la section ouverte glisse en haut, juste sous l'en-tête figé.
+    if (!ouvrir || enRecherche()) return;
+    const basEntete = document.querySelector(".entete")?.getBoundingClientRect().bottom ?? 0;
+    const douceur = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    window.scrollTo({ top: window.scrollY + titreTouche().getBoundingClientRect().top - basEntete, behavior: douceur });
   }
 
   // Chaque changement d'une étape (recherche, classement, durée, panneau des filtres) passe par
@@ -702,6 +720,8 @@ function ecranCollection({ incontournables = false } = {}) {
   curseur.addEventListener("input", () => { f.dureeMax = Number(curseur.value); majLibelleDuree(); majResultats(); suivreEtapes(); });
   selectClassement.addEventListener("change", () => {
     etat.classement = selectClassement.value;
+    // Nouveau classement : toutes les sections repliées.
+    etat.sectionsOuvertes.delete(liste);
     majResultats();
     suivreEtapes();
   });
