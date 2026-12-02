@@ -292,7 +292,11 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
   max-height: 55vh;
   overflow-y: auto;
 }
-.panneau-filtres .bouton { justify-self: start; }
+.panneau-filtres__actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+/* Panneau des filtres ouvert : la liste est grisée, un toucher dessus referme le panneau. */
+.zone-liste { transition: opacity 0.15s; }
+.zone-liste--voilee { opacity: 0.3; }
 
 .groupe-filtres { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
 .groupe-filtres legend, .groupe-filtres__titre {
