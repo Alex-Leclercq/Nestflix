@@ -14,7 +14,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.15";
+const VERSION = "0.4.16";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -307,24 +307,20 @@ window.addEventListener("popstate", (evenement) => {
     while (pile.length < niveau + 1) pile.push(adresse);
     pile[niveau] = adresse;
   }
-  // Retour depuis une étape de liste (voir suivreEtapes) : une recherche en cours est effacée, un
-  // classement autre que Titre revient à Titre. On reste sur l'écran, la liste réaffichée en haut ;
-  // le retour suivant défait l'étape d'avant, puis reprend son chemin habituel.
+  // Retour depuis une étape de liste (voir ETAPES_LISTE) : l'étape est défaite (recherche effacée,
+  // classement Titre, plus de limite de durée, panneau des filtres refermé) et on reste sur l'écran.
+  // Le retour suivant défait l'étape d'avant, puis reprend son chemin habituel.
   if (adresse === routeAffichee && ["collection", "incontournables"].includes(routeActuelle().nom)) {
-    let change = false;
-    if (quittee.recherche && !evenement.state?.recherche && etat.filtres.texte.trim()) {
-      etat.filtres.texte = "";
-      change = true;
-    }
-    if (quittee.classement && !evenement.state?.classement && etat.classement !== CLASSEMENT_PAR_DEFAUT) {
-      etat.classement = CLASSEMENT_PAR_DEFAUT;
-      change = true;
-    }
+    const defaites = Object.entries(ETAPES_LISTE)
+      .filter(([nom, etape]) => quittee[nom] && !evenement.state?.[nom] && etape.active());
+    for (const [, etape] of defaites) etape.defaire();
     // Étapes défaites à la main entre-temps : leurs entrées n'ont plus rien à défaire, on les retire
     // pour que le prochain retour ne tombe pas dans le vide.
     nettoyerEtapes();
-    if (change) {
-      etat.defilement.delete(adresse);
+    if (defaites.length) {
+      // Fermer le panneau des filtres garde la liste à sa place ; le reste la réaffiche en haut.
+      const position = defaites.every(([nom]) => nom === "filtres") ? window.scrollY : 0;
+      etat.defilement.set(adresse, position);
       routeAffichee = null;
       afficher();
       return;
@@ -335,19 +331,56 @@ window.addEventListener("popstate", (evenement) => {
   afficher({ retour: true });
 });
 
-// Étapes de liste (voir suivreEtapes) : une recherche en cours, un classement autre que Titre.
+// Étapes de liste (collection, incontournables) : chacune, une fois en cours, a sa propre entrée dans
+// l'historique (même adresse, marquée de son nom) ; le retour la défait au lieu de quitter l'écran
+// (ou de fermer l'application). Les entrées s'empilent dans l'ordre où on les a faites, et chaque
+// retour défait la dernière.
 const ETAPES_LISTE = {
-  recherche: () => Boolean(etat.filtres.texte.trim()),
-  classement: () => etat.classement !== CLASSEMENT_PAR_DEFAUT,
+  // Recherche en cours : le texte est effacé.
+  recherche: {
+    active: () => Boolean(etat.filtres.texte.trim()),
+    defaire: () => { etat.filtres.texte = ""; },
+  },
+  // Classement autre que Titre : retour au classement par titre.
+  classement: {
+    active: () => etat.classement !== CLASSEMENT_PAR_DEFAUT,
+    defaire: () => { etat.classement = CLASSEMENT_PAR_DEFAUT; },
+  },
+  // Durée limitée par le curseur : plus de limite.
+  duree: {
+    active: () => etat.filtres.dureeMax < DUREE_SANS_LIMITE,
+    defaire: () => { etat.filtres.dureeMax = DUREE_SANS_LIMITE; },
+  },
+  // Panneau des filtres ouvert : il se referme (les filtres cochés restent actifs).
+  filtres: {
+    active: () => etat.filtresOuverts,
+    defaire: () => { etat.filtresOuverts = false; },
+  },
 };
 
 // Retire les entrées du dessus dont l'étape n'est plus en cours, et efface la marque des autres.
 async function nettoyerEtapes() {
-  while (history.state?.derniere && !ETAPES_LISTE[history.state.derniere]?.()) await reculer(1);
+  while (history.state?.derniere && !ETAPES_LISTE[history.state.derniere]?.active()) await reculer(1);
   const courant = history.state ?? {};
-  const inactives = Object.keys(ETAPES_LISTE).filter((etape) => courant[etape] && !ETAPES_LISTE[etape]());
-  if (inactives.length) history.replaceState({ ...courant, ...Object.fromEntries(inactives.map((e) => [e, false])) }, "");
+  const inactives = Object.keys(ETAPES_LISTE).filter((nom) => courant[nom] && !ETAPES_LISTE[nom].active());
+  if (inactives.length) history.replaceState({ ...courant, ...Object.fromEntries(inactives.map((nom) => [nom, false])) }, "");
   etatHistorique = history.state;
+}
+
+// À appeler après chaque changement d'une étape sur une liste : retire les entrées des étapes défaites
+// à la main (champ vidé, Titre rechoisi, curseur ramené au bout, panneau refermé), puis ajoute une
+// entrée pour chaque étape qui vient de commencer.
+let suiviEnCours = Promise.resolve();
+function suivreEtapes() {
+  suiviEnCours = suiviEnCours.then(async () => {
+    await nettoyerEtapes();
+    for (const [nom, etape] of Object.entries(ETAPES_LISTE)) {
+      const courant = history.state ?? {};
+      if (etape.active() && !courant[nom]) history.pushState({ ...courant, [nom]: true, derniere: nom }, "");
+    }
+    etatHistorique = history.state;
+  });
+  return suiviEnCours;
 }
 
 // Adresse changée à la main : nouvel écran au-dessus de la pile.
@@ -478,6 +511,9 @@ function ecranCollection({ incontournables = false } = {}) {
     libelleDuree.classList.toggle("duree__valeur--active", f.dureeMax < DUREE_SANS_LIMITE);
   };
   majLibelleDuree();
+  // Curseur de durée : seulement pour le classement par titre.
+  const blocDuree = el("div", { classe: "duree", hidden: etat.classement !== CLASSEMENT_PAR_DEFAUT },
+    icone("horloge"), libelleDuree, curseur);
 
   const boutonFiltres = el("button", { type: "button", classe: "bouton-filtres", "aria-expanded": String(etat.filtresOuverts) },
     icone("filtres"), "Filtres", el("span", { classe: "bouton-filtres__nombre" }));
@@ -487,7 +523,7 @@ function ecranCollection({ incontournables = false } = {}) {
 
   const barre = el("div", { classe: "barre-outils" },
     el("label", { classe: "recherche" }, icone("recherche"), champ),
-    el("div", { classe: "duree" }, icone("horloge"), libelleDuree, curseur),
+    blocDuree,
     el("div", { classe: "barre-outils__ligne" }, boutonFiltres,
       el("label", { classe: "classement__libelle" }, "Classer par", selectClassement)),
     panneau);
@@ -605,40 +641,32 @@ function ecranCollection({ incontournables = false } = {}) {
     bouton.setAttribute("aria-expanded", String(!plie));
   }
 
-  // Une recherche en cours a sa propre entrée dans l'historique (même adresse, marquée « recherche ») :
-  // le retour l'efface au lieu de quitter l'écran (ou de fermer l'application). Les filtres du
-  // panneau ne sont pas concernés. Le champ vidé à la main retire l'entrée.
-  // De même, un classement autre que Titre a son entrée (marquée « classement ») : le retour
-  // revient au classement par titre. Les entrées s'empilent dans l'ordre où on les a faites, et
-  // chaque retour défait la dernière. Revenir à la main en arrière (champ vidé, Titre rechoisi)
-  // retire l'entrée correspondante.
-  async function suivreEtapes() {
-    const etapes = [["recherche", Boolean(f.texte.trim())], ["classement", etat.classement !== CLASSEMENT_PAR_DEFAUT]];
-    for (const [etape, active] of etapes) {
-      const courant = history.state ?? {};
-      if (active && !courant[etape]) {
-        history.pushState({ ...courant, [etape]: true, derniere: etape }, "");
-      } else if (!active && courant[etape]) {
-        // L'entrée du dessus est celle de cette étape : on la retire ; sinon (étape faite avant une
-        // autre), on efface seulement sa marque.
-        if (courant.derniere === etape) await reculer(1);
-        else history.replaceState({ ...courant, [etape]: false }, "");
-      }
-      etatHistorique = history.state;
-    }
-  }
-
+  // Chaque changement d'une étape (recherche, classement, durée, panneau des filtres) passe par
+  // suivreEtapes : le retour pourra le défaire (voir ETAPES_LISTE).
   let minuteur = null;
   champ.addEventListener("input", () => {
     clearTimeout(minuteur);
     minuteur = setTimeout(() => { f.texte = champ.value; majResultats(); suivreEtapes(); }, 150);
   });
-  curseur.addEventListener("input", () => { f.dureeMax = Number(curseur.value); majLibelleDuree(); majResultats(); });
-  selectClassement.addEventListener("change", () => { etat.classement = selectClassement.value; majResultats(); suivreEtapes(); });
+  curseur.addEventListener("input", () => { f.dureeMax = Number(curseur.value); majLibelleDuree(); majResultats(); suivreEtapes(); });
+  selectClassement.addEventListener("change", () => {
+    etat.classement = selectClassement.value;
+    // Le curseur de durée ne sert qu'au classement par titre : ailleurs il est masqué, et sa limite
+    // supprimée (jamais de filtre invisible).
+    if (etat.classement !== CLASSEMENT_PAR_DEFAUT) {
+      f.dureeMax = DUREE_SANS_LIMITE;
+      curseur.value = String(DUREE_SANS_LIMITE);
+      majLibelleDuree();
+    }
+    blocDuree.hidden = etat.classement !== CLASSEMENT_PAR_DEFAUT;
+    majResultats();
+    suivreEtapes();
+  });
   boutonFiltres.addEventListener("click", () => {
     etat.filtresOuverts = !etat.filtresOuverts;
     panneau.hidden = !etat.filtresOuverts;
     boutonFiltres.setAttribute("aria-expanded", String(etat.filtresOuverts));
+    suivreEtapes();
   });
   boutonHasard.addEventListener("click", () => {
     if (!derniereListe.length) return;
