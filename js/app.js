@@ -6,7 +6,7 @@ import {
   CLASSEMENTS, CLASSEMENT_PAR_DEFAUT, DUREE_MIN_SANS_LIMITE, DUREE_SANS_LIMITE, FORMATS, LARGEUR_CONSEILLEE, STATUTS, afficheParDefaut, affichesProposees, choisirResultat, classer,
   completerFiche, dateDuJour, lireLigneImport,
   ficheDepuisTmdb, ficheManuelle, filmsDuNom, filtrer, nomSaga, formaterDuree, genresPresents, identifiant, libelleClassification,
-  libelleFormat, libelleStatut, lireStatut, pastilleClassification, sagasAPlusieursFilms,
+  libelleFormat, libelleStatut, lireStatut, pastilleClassification, sagasAPlusieursFilms, agesPresents, libelleNiveauAge, niveauAge,
   memeTitre,
 } from "./films.js";
 import { ErreurGitHub, creerClientGitHub } from "./github.js";
@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.24";
+const VERSION = "0.4.25";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -85,7 +85,8 @@ const etat = {
   github: null,
   tmdb: null,
   filtres: {
-    texte: "", dureeMin: DUREE_MIN_SANS_LIMITE, dureeMax: DUREE_SANS_LIMITE, statuts: new Set(), formats: new Set(), genre: null,
+    texte: "", dureeMin: DUREE_MIN_SANS_LIMITE, dureeMax: DUREE_SANS_LIMITE, ages: new Set(), statuts: new Set(), formats: new Set(),
+    genre: null,
   },
   classement: CLASSEMENT_PAR_DEFAUT,
   filtresOuverts: false,
@@ -600,9 +601,10 @@ function ecranCollection({ incontournables = false } = {}) {
     type: "button", classe: "bouton bouton--principal", onclick: () => basculerPanneau(false),
   });
 
-  // Filtres du panneau : statuts (sauf pour les incontournables), formats, genre.
-  const pastille = (libelle, actif, action) => el("button", {
-    type: "button", classe: "pastille", "aria-pressed": String(actif),
+  // Filtres du panneau, dans l'ordre où l'on choisit un film pour la soirée : âge (avec qui),
+  // durée (combien de temps), genre (quelle envie), statut (sauf pour les incontournables), format.
+  const pastille = (libelle, actif, action, classe = "") => el("button", {
+    type: "button", classe: `pastille ${classe}`.trim(), "aria-pressed": String(actif),
     onclick: (evenement) => {
       action();
       evenement.currentTarget.setAttribute("aria-pressed", evenement.currentTarget.getAttribute("aria-pressed") !== "true" ? "true" : "false");
@@ -613,26 +615,31 @@ function ecranCollection({ incontournables = false } = {}) {
 
   function construirePanneau() {
     const genres = genresPresents(filmsSeuls());
+    // Âge : seuls les niveaux présents dans la collection, aux couleurs des étiquettes des fiches.
+    const ages = agesPresents(filmsSeuls());
     panneau.replaceChildren();
-    ajouterA(panneau, 
+    ajouterA(panneau,
+      ages.length ? el("fieldset", { classe: "groupe-filtres" }, el("legend", {}, "Âge"),
+        el("div", { classe: "pastilles" }, ages.map((niveau) =>
+          pastille(libelleNiveauAge(niveau), f.ages.has(niveau), () => basculer(f.ages, niveau), `pastille--age-${niveau}`)))) : null,
+      // Durée : dans le panneau pour alléger l'écran ; une limite compte comme un filtre actif.
+      el("div", { classe: "groupe-filtres" }, el("span", { classe: "groupe-filtres__titre" }, "Durée"), blocDuree),
+      el("label", { classe: "groupe-filtres" }, el("span", { classe: "groupe-filtres__titre" }, "Genre"),
+        el("select", {
+          classe: "champ", onchange: (e) => { f.genre = e.target.value || null; majResultats(); },
+        }, el("option", { value: "" }, "Tous les genres"),
+        genres.map((g) => el("option", { value: g, selected: g === f.genre }, g)))),
       incontournables ? null : el("fieldset", { classe: "groupe-filtres" }, el("legend", {}, "Statut"),
         el("div", { classe: "pastilles" }, STATUTS.map((s) =>
           pastille(s.libelle, f.statuts.has(s.valeur), () => basculer(f.statuts, s.valeur))))),
       el("fieldset", { classe: "groupe-filtres" }, el("legend", {}, "Format"),
         el("div", { classe: "pastilles" }, FORMATS.map((x) =>
           pastille(x.libelle, f.formats.has(x.valeur), () => basculer(f.formats, x.valeur))))),
-      el("label", { classe: "groupe-filtres" }, el("span", { classe: "groupe-filtres__titre" }, "Genre"),
-        el("select", {
-          classe: "champ", onchange: (e) => { f.genre = e.target.value || null; majResultats(); },
-        }, el("option", { value: "" }, "Tous les genres"),
-        genres.map((g) => el("option", { value: g, selected: g === f.genre }, g)))),
-      // Durée maximale : dans le panneau pour alléger l'écran ; une limite compte comme un filtre actif.
-      el("div", { classe: "groupe-filtres" }, el("span", { classe: "groupe-filtres__titre" }, "Durée"), blocDuree),
       el("div", { classe: "panneau-filtres__actions" },
         el("button", {
           type: "button", classe: "bouton bouton--discret",
           onclick: () => {
-            f.statuts.clear(); f.formats.clear(); f.genre = null; f.texte = "";
+            f.ages.clear(); f.statuts.clear(); f.formats.clear(); f.genre = null; f.texte = "";
             champ.value = ""; remettreDuree();
             construirePanneau(); majResultats(); suivreEtapes();
           },
@@ -647,7 +654,7 @@ function ecranCollection({ incontournables = false } = {}) {
     const base = incontournables ? tous.filter((film) => lireStatut(film) === "incontournable") : tous;
     const trouves = filtrer(base, incontournables ? { ...f, statuts: new Set() } : f);
     derniereListe = trouves;
-    const actifs = (incontournables ? 0 : f.statuts.size) + f.formats.size + (f.genre ? 1 : 0)
+    const actifs = f.ages.size + (incontournables ? 0 : f.statuts.size) + f.formats.size + (f.genre ? 1 : 0)
       + (dureeLimitee(f) ? 1 : 0);
     boutonFiltres.querySelector(".bouton-filtres__nombre").textContent = actifs ? String(actifs) : "";
     boutonFiltres.classList.toggle("bouton-filtres--actif", actifs > 0);
@@ -780,9 +787,8 @@ function ecranCollection({ incontournables = false } = {}) {
 
 // Couleur de l'étiquette d'âge : TP vert, -10 bleu, -12 jaune-orangé, -16 rouge, -18 violet.
 function classeAge(code) {
-  const pastille = pastilleClassification(code);
-  const niveau = pastille === "TP" ? "tp" : pastille.replace("-", "");
-  return ["tp", "10", "12", "16", "18"].includes(niveau) ? `etiquette--age-${niveau}` : "";
+  const niveau = niveauAge(code);
+  return niveau ? `etiquette--age-${niveau}` : "";
 }
 
 const BADGES_STATUT = { incontournable: "etoile", "a-revoir": "revoir", vu: "coche" };

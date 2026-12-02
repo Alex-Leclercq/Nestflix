@@ -115,6 +115,21 @@ export function pastilleClassification(code) {
   return age ? `-${age[1]}` : code;
 }
 
+// Niveau d'âge d'une classification, pour le filtre et les couleurs : « tp », « 10 », « 12 », « 16 »,
+// « 18 », ou null (pas de classification, ou une valeur inconnue).
+export const NIVEAUX_AGE = ["tp", "10", "12", "16", "18"];
+export function niveauAge(code) {
+  const pastille = pastilleClassification(code);
+  const niveau = pastille === "TP" ? "tp" : pastille.replace("-", "");
+  return NIVEAUX_AGE.includes(niveau) ? niveau : null;
+}
+// Niveaux présents dans la collection, du plus doux au plus strict.
+export const agesPresents = (films) => {
+  const presents = new Set(films.map((f) => niveauAge(f.classification)));
+  return NIVEAUX_AGE.filter((niveau) => presents.has(niveau));
+};
+export const libelleNiveauAge = (niveau) => (niveau === "tp" ? "TP" : `-${niveau}`);
+
 // Date de sortie retenue : la première sortie au cinéma dans le monde, tous pays confondus, d'après les dates
 // de sortie par pays de TMDB (en salles, y compris une sortie limitée). Les festivals, avant-premières et
 // sorties en vidéo ne comptent pas. À défaut, la date principale de TMDB. Renvoie « AAAA-MM-JJ » ou null.
@@ -268,10 +283,11 @@ export function correspond(film, recherche) {
   return mots.every((mot) => motsFilm.some((m) => m.startsWith(mot)));
 }
 
-// filtres : { texte, dureeMin, dureeMax, statuts: Set, formats: Set, genre }
-// Un film sans durée connue est écarté dès qu'une durée minimale ou maximale est choisie.
+// filtres : { texte, dureeMin, dureeMax, ages: Set, statuts: Set, formats: Set, genre }
+// Un film sans durée connue est écarté dès qu'une durée minimale ou maximale est choisie ; un film
+// sans classification, dès qu'un âge est coché.
 export function filtrer(films, {
-  texte = "", dureeMin = null, dureeMax = null, statuts = new Set(), formats = new Set(), genre = null,
+  texte = "", dureeMin = null, dureeMax = null, ages = new Set(), statuts = new Set(), formats = new Set(), genre = null,
 } = {}) {
   const avecMax = dureeMax && dureeMax < DUREE_SANS_LIMITE;
   const avecMin = dureeMin && dureeMin > DUREE_MIN_SANS_LIMITE;
@@ -279,6 +295,7 @@ export function filtrer(films, {
     correspond(film, texte)
     && (!avecMax || (film.duree && film.duree <= dureeMax))
     && (!avecMin || (film.duree && film.duree >= dureeMin))
+    && (!ages.size || ages.has(niveauAge(film.classification)))
     && (!statuts.size || statuts.has(lireStatut(film)))
     && (!formats.size || (film.formats ?? []).some((f) => formats.has(f)))
     && (!genre || (film.genres ?? []).includes(genre)));

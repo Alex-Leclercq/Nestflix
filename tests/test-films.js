@@ -2,7 +2,7 @@
 // Ouvrir tests/test-films.html avec le serveur local.
 
 import {
-  afficheParDefaut, affichesProposees, filmsDuNom, premiereSortieCinema, choisirResultat, classer, completerFiche, lireLigneImport, libelleClassification, sagasAPlusieursFilms, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut, memeTitre,
+  afficheParDefaut, affichesProposees, filmsDuNom, premiereSortieCinema, choisirResultat, classer, completerFiche, lireLigneImport, libelleClassification, sagasAPlusieursFilms, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut, memeTitre, agesPresents, niveauAge,
 } from "../js/films.js";
 import { chaineNavigation } from "../js/navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "../js/synchro.js";
@@ -288,6 +288,19 @@ const tests = {
     egal(filtrer(films, { statuts: new Set(["incontournable", "pas-vu"]) }).map((f) => f.id), ["a", "c"]);
     egal(filtrer(films, { formats: new Set(["bluray"]) }).map((f) => f.id), ["b", "c"]);
     egal(filtrer(films, { genre: "Comédie" }).map((f) => f.id), ["b", "c"]);
+  },
+
+  "Filtre âge : niveaux cochés, films sans classification écartés"() {
+    const films = [
+      film("tp", { classification: "TP" }), film("u", { classification: "U" }), film("douze", { classification: "12" }),
+      film("seize", { classification: "16" }), film("aucune", { classification: null }),
+    ];
+    egal(niveauAge("U"), "tp");
+    egal(niveauAge("12"), "12");
+    egal(niveauAge(null), null);
+    egal(agesPresents(films), ["tp", "12", "16"]);
+    egal(filtrer(films, { ages: new Set(["tp", "12"]) }).map((f) => f.id), ["tp", "u", "douze"]);
+    egal(filtrer(films, { ages: new Set() }).map((f) => f.id), ["tp", "u", "douze", "seize", "aucune"]);
   },
 
   "Classement par titre : une saga à la suite, par ordre de sortie, au nom de la saga"() {
