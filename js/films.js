@@ -321,8 +321,11 @@ export function classer(films, critere = "titre", sagas = sagasAPlusieursFilms(f
     case "ajout": return [{ titre: null, films: tri((f) => f.dateAjout ?? null, -1) }];
     case "realisateur": return grouper(parTitre, (f) => f.realisateurs, "Réalisateur inconnu");
     case "genre": return grouper(parTitre, (f) => f.genres, "Sans genre");
-    case "saga": return grouper(parTitre, (f) => (sagas.has(f.saga) ? [f.saga] : []), "Hors saga",
-      (a, b) => cleSortie(a).localeCompare(cleSortie(b)) || comparerTitres(a, b));
+    // Sagas : la plus fournie d'abord (à égalité, par ordre alphabétique), titrées sans « - Saga »
+    // (« Harry Potter »), leurs films par ordre de sortie ; « Hors saga » en dernier.
+    case "saga": return grouper(parTitre, (f) => (sagas.has(f.saga) ? [nomSaga(f.saga) || f.saga] : []), "Hors saga",
+      (a, b) => cleSortie(a).localeCompare(cleSortie(b)) || comparerTitres(a, b),
+      (a, b) => b.films.length - a.films.length || comparerTextes(a.titre, b.titre));
     case "statut": {
       const sections = [...STATUTS].reverse().map((s) => ({
         titre: s.libelle, films: parTitre.filter((f) => lireStatut(f) === s.valeur),
@@ -333,7 +336,8 @@ export function classer(films, critere = "titre", sagas = sagasAPlusieursFilms(f
   }
 }
 
-function grouper(films, cles, titreSansCle, trierFilms = null) {
+// trierSections : ordre des sections ({ titre, films }) ; par défaut, l'ordre alphabétique des titres.
+function grouper(films, cles, titreSansCle, trierFilms = null, trierSections = null) {
   const groupes = new Map();
   const sans = [];
   for (const film of films) {
@@ -347,6 +351,7 @@ function grouper(films, cles, titreSansCle, trierFilms = null) {
   const sections = [...groupes]
     .sort(([a], [b]) => a.localeCompare(b, "fr", { sensitivity: "base" }))
     .map(([titre, liste]) => ({ titre, films: trierFilms ? [...liste].sort(trierFilms) : liste }));
+  if (trierSections) sections.sort(trierSections);
   if (sans.length) sections.push({ titre: titreSansCle, films: sans });
   return sections;
 }

@@ -301,9 +301,24 @@ const tests = {
     ];
     egal([...sagasAPlusieursFilms(films)], ["Kill Bill - Saga"]);
     egal(classer(films, "saga").map((s) => [s.titre, s.films.map((f) => f.id)]),
-      [["Kill Bill - Saga", ["k1", "k2"]], ["Hors saga", ["p", "t"]]]);
+      [["Kill Bill", ["k1", "k2"]], ["Hors saga", ["p", "t"]]]);
     // Après un filtre, la saga reste affichée si la collection en a plusieurs films.
-    egal(classer([films[0]], "saga", sagasAPlusieursFilms(films)).map((s) => s.titre), ["Kill Bill - Saga"]);
+    egal(classer([films[0]], "saga", sagasAPlusieursFilms(films)).map((s) => s.titre), ["Kill Bill"]);
+  },
+
+  "Classement par saga : la plus fournie d'abord, à égalité par ordre alphabétique"() {
+    const films = [
+      film("k1", { titre: "Kill Bill : Volume 1", saga: "Kill Bill - Saga" }),
+      film("k2", { titre: "Kill Bill : Volume 2", saga: "Kill Bill - Saga" }),
+      film("b1", { titre: "Les Bronzés", saga: "Les Bronzés - Saga" }),
+      film("b2", { titre: "Les Bronzés font du ski", saga: "Les Bronzés - Saga" }),
+      film("a1", { titre: "L'Arme fatale", saga: "L'Arme Fatale - Saga" }),
+      film("a2", { titre: "L'Arme fatale 2", saga: "L'Arme Fatale - Saga" }),
+      film("a3", { titre: "L'Arme fatale 3", saga: "L'Arme Fatale - Saga" }),
+      film("t", { titre: "Titanic" }),
+    ];
+    egal(classer(films, "saga").map((s) => `${s.titre} ${s.films.length}`),
+      ["L'Arme Fatale 3", "Kill Bill 2", "Les Bronzés 2", "Hors saga 1"]);
   },
 
   "Page d'un nom : films de la saga ou de la personne, par date de sortie, avec les rôles"() {
