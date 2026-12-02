@@ -345,6 +345,40 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
 }
 .section-titre__nombre { font-family: var(--police); font-size: 0.85rem; color: var(--texte-doux); font-weight: 400; }
 
+/* Titre de section pliable (Réalisateur, Genre, Saga, Statut) : un appui plie ou déplie ses films. */
+.section-titre:has(.section-titre__plier) { margin: 6px 0 0; }
+.section-titre__plier {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.grille + .section-titre:has(.section-titre__plier) { border-top: 1px solid var(--bordure); }
+.section-titre__plier .section-titre__nombre { margin-right: auto; }
+
+/* Chevron dessiné en CSS : pointe vers la droite quand c'est plié, vers le bas quand c'est déplié. */
+.chevron {
+  flex: 0 0 auto;
+  order: 2;
+  width: 10px;
+  height: 10px;
+  margin: 0 6px 4px;
+  border-right: 2px solid var(--miel);
+  border-bottom: 2px solid var(--miel);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+[aria-expanded="true"] > .chevron { transform: rotate(45deg); }
+.section-titre:has(.section-titre__plier) + .grille { margin-bottom: 14px; }
+
 .grille {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));

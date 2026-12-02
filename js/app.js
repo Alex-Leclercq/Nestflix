@@ -14,7 +14,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.11";
+const VERSION = "0.4.12";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -87,6 +87,12 @@ const etat = {
   classement: "titre",
   filtresOuverts: false,
   defilement: new Map(),
+  // Sections pliées (Réalisateur, Genre, Saga, Statut) : par liste et par classement, gardées tant que
+  // l'application est ouverte (aller voir une fiche puis revenir les retrouve pliées).
+  sectionsPliees: new Map(),
+  // Pendant une recherche texte, tout est déplié au départ ; les pliages faits pendant cette recherche
+  // sont oubliés quand le texte change.
+  plisRecherche: { texte: "", titres: new Set() },
   synchroEnCours: null,
   erreurSynchro: null,
   derniereSynchro: null,
@@ -519,13 +525,44 @@ function ecranCollection({ incontournables = false } = {}) {
       resultats.append(el("p", { classe: "vide" }, "Aucun film ne correspond. Essaie une durée plus longue ou moins de filtres."));
       return;
     }
-    for (const section of classer(trouves, etat.classement, sagasAPlusieursFilms(tous))) {
+    const sections = classer(trouves, etat.classement, sagasAPlusieursFilms(tous));
+    // Une seule section (recherche très précise…) : elle reste simplement ouverte, sans pliage.
+    const pliable = sections.length > 1;
+    const plis = sectionsPliees();
+    for (const section of sections) {
+      const plie = pliable && plis.has(section.titre);
+      const grille = el("div", { classe: "grille", hidden: plie }, section.films.map((film) => carteFilm(entreeDe(film.id))));
       if (section.titre) {
-        resultats.append(el("h2", { classe: "section-titre" }, section.titre,
-          el("span", { classe: "section-titre__nombre" }, String(section.films.length))));
+        const nombre = el("span", { classe: "section-titre__nombre" }, String(section.films.length));
+        resultats.append(el("h2", { classe: "section-titre" }, pliable
+          ? el("button", {
+            type: "button", classe: "section-titre__plier", "aria-expanded": String(!plie),
+            onclick: (evenement) => plierSection(section.titre, grille, evenement.currentTarget),
+          }, el("span", { classe: "chevron", "aria-hidden": "true" }), section.titre, nombre)
+          : [section.titre, nombre]));
       }
-      resultats.append(el("div", { classe: "grille" }, section.films.map((film) => carteFilm(entreeDe(film.id)))));
+      resultats.append(grille);
     }
+  }
+
+  // Pliage libre : chaque titre de section plie ou déplie ses films, indépendamment des autres.
+  // Seule la grille est masquée : le titre touché reste à sa place à l'écran.
+  function sectionsPliees() {
+    const texte = f.texte.trim();
+    if (texte) {
+      if (etat.plisRecherche.texte !== texte) etat.plisRecherche = { texte, titres: new Set() };
+      return etat.plisRecherche.titres;
+    }
+    const cle = `${incontournables ? "incontournables" : "collection"}|${etat.classement}`;
+    if (!etat.sectionsPliees.has(cle)) etat.sectionsPliees.set(cle, new Set());
+    return etat.sectionsPliees.get(cle);
+  }
+  function plierSection(titre, grille, bouton) {
+    const plis = sectionsPliees();
+    const plier = !plis.has(titre);
+    if (plier) plis.add(titre); else plis.delete(titre);
+    grille.hidden = plier;
+    bouton.setAttribute("aria-expanded", String(!plier));
   }
 
   // Une recherche en cours a sa propre entrée dans l'historique (même adresse, marquée « recherche ») :
