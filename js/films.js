@@ -295,9 +295,19 @@ export function trierParTitre(films) {
     || comparerTitres(a, b));
 }
 
+// Sagas dont au moins deux films sont dans la liste : une saga à un seul film n'est pas affichée
+// (ni sur la fiche, ni dans le classement par saga) tant qu'un deuxième film n'est pas ajouté.
+export function sagasAPlusieursFilms(films) {
+  const parSaga = new Map();
+  for (const film of films) if (film.saga) parSaga.set(film.saga, (parSaga.get(film.saga) ?? 0) + 1);
+  return new Set([...parSaga].filter(([, nombre]) => nombre > 1).map(([saga]) => saga));
+}
+
 // Range les films en sections : [{ titre, films }]. Un seul groupe sans titre pour les tris simples.
 // Par réalisateur ou par genre, un film peut apparaître dans plusieurs sections.
-export function classer(films, critere = "titre") {
+// sagas : les sagas à afficher (celles qui ont plusieurs films dans toute la collection, pas seulement
+// dans les films filtrés) ; les films d'une autre saga sont rangés « Hors saga ».
+export function classer(films, critere = "titre", sagas = sagasAPlusieursFilms(films)) {
   const parTitre = trierParTitre(films);
   const tri = (cle, sens = 1, sansValeurALaFin = true) => [...parTitre].sort((a, b) => {
     const va = cle(a);
@@ -311,7 +321,7 @@ export function classer(films, critere = "titre") {
     case "ajout": return [{ titre: null, films: tri((f) => f.dateAjout ?? null, -1) }];
     case "realisateur": return grouper(parTitre, (f) => f.realisateurs, "Réalisateur inconnu");
     case "genre": return grouper(parTitre, (f) => f.genres, "Sans genre");
-    case "saga": return grouper(parTitre, (f) => (f.saga ? [f.saga] : []), "Hors saga",
+    case "saga": return grouper(parTitre, (f) => (sagas.has(f.saga) ? [f.saga] : []), "Hors saga",
       (a, b) => cleSortie(a).localeCompare(cleSortie(b)) || comparerTitres(a, b));
     case "statut": {
       const sections = [...STATUTS].reverse().map((s) => ({
