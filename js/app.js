@@ -530,8 +530,7 @@ function ecranCollection({ incontournables = false } = {}) {
     libelleDuree.classList.toggle("duree__valeur--active", f.dureeMax < DUREE_SANS_LIMITE);
   };
   majLibelleDuree();
-  // Curseur de durée : seulement pour le classement par titre.
-  const blocDuree = el("div", { classe: "duree", hidden: etat.classement !== CLASSEMENT_PAR_DEFAUT },
+  const blocDuree = el("div", { classe: "duree" },
     icone("horloge"), libelleDuree, curseur);
 
   const boutonFiltres = el("button", { type: "button", classe: "bouton-filtres", "aria-expanded": String(etat.filtresOuverts) },
@@ -701,14 +700,6 @@ function ecranCollection({ incontournables = false } = {}) {
   curseur.addEventListener("input", () => { f.dureeMax = Number(curseur.value); majLibelleDuree(); majResultats(); suivreEtapes(); });
   selectClassement.addEventListener("change", () => {
     etat.classement = selectClassement.value;
-    // Le curseur de durée ne sert qu'au classement par titre : ailleurs il est masqué, et sa limite
-    // supprimée (jamais de filtre invisible).
-    if (etat.classement !== CLASSEMENT_PAR_DEFAUT) {
-      f.dureeMax = DUREE_SANS_LIMITE;
-      curseur.value = String(DUREE_SANS_LIMITE);
-      majLibelleDuree();
-    }
-    blocDuree.hidden = etat.classement !== CLASSEMENT_PAR_DEFAUT;
     majResultats();
     suivreEtapes();
   });
@@ -723,6 +714,13 @@ function ecranCollection({ incontournables = false } = {}) {
 
   majResultats();
   return page;
+}
+
+// Couleur de l'étiquette d'âge : TP vert, -10 bleu, -12 jaune-orangé, -16 rouge, -18 violet.
+function classeAge(code) {
+  const pastille = pastilleClassification(code);
+  const niveau = pastille === "TP" ? "tp" : pastille.replace("-", "");
+  return ["tp", "10", "12", "16", "18"].includes(niveau) ? `etiquette--age-${niveau}` : "";
 }
 
 const BADGES_STATUT = { incontournable: "etoile", "a-revoir": "revoir", vu: "coche" };
@@ -1022,7 +1020,7 @@ function ecranFilm(id) {
         film.formats?.length || film.classification ? el("div", { classe: "etiquettes" },
           (film.formats ?? []).map((x) => el("span", { classe: `etiquette etiquette--${x}` }, libelleFormat(x))),
           film.classification ? el("span", {
-            classe: "etiquette etiquette--classification", title: libelleClassification(film.classification),
+            classe: `etiquette etiquette--classification ${classeAge(film.classification)}`, title: libelleClassification(film.classification),
             "aria-label": libelleClassification(film.classification),
           }, pastilleClassification(film.classification)) : null) : null,
         film.genres?.length ? el("p", { classe: "film-genres" }, film.genres.join(", ")) : null)),
