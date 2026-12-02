@@ -2,7 +2,7 @@
 // Ouvrir tests/test-films.html avec le serveur local.
 
 import {
-  afficheParDefaut, affichesProposees, filmsDuNom, premiereSortieCinema, choisirResultat, classer, completerFiche, lireLigneImport, libelleClassification, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
+  afficheParDefaut, affichesProposees, filmsDuNom, premiereSortieCinema, choisirResultat, classer, completerFiche, lireLigneImport, libelleClassification, sagasAPlusieursFilms, lienBandeAnnonceValide, pastilleClassification, ficheDepuisTmdb, ficheEnJson, ficheManuelle, filtrer, formaterDuree, identifiant, lireStatut,
 } from "../js/films.js";
 import { chaineNavigation } from "../js/navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "../js/synchro.js";
@@ -290,6 +290,20 @@ const tests = {
     ];
     egal(classer(films, "titre")[0].films.map((f) => f.id),
       ["g", "h1", "h2", "h3", "h7", "bg1", "bg2", "d", "p", "sw4", "sw5", "sw1", "t"]);
+  },
+
+  "Classement par saga : une saga à un seul film est rangée « Hors saga »"() {
+    const films = [
+      film("k1", { titre: "Kill Bill : Volume 1", annee: 2003, saga: "Kill Bill - Saga" }),
+      film("k2", { titre: "Kill Bill : Volume 2", annee: 2004, saga: "Kill Bill - Saga" }),
+      film("p", { titre: "Piège de cristal", annee: 1988, saga: "Die Hard - Saga" }),
+      film("t", { titre: "Titanic", annee: 1997 }),
+    ];
+    egal([...sagasAPlusieursFilms(films)], ["Kill Bill - Saga"]);
+    egal(classer(films, "saga").map((s) => [s.titre, s.films.map((f) => f.id)]),
+      [["Kill Bill - Saga", ["k1", "k2"]], ["Hors saga", ["p", "t"]]]);
+    // Après un filtre, la saga reste affichée si la collection en a plusieurs films.
+    egal(classer([films[0]], "saga", sagasAPlusieursFilms(films)).map((s) => s.titre), ["Kill Bill - Saga"]);
   },
 
   "Page d'un nom : films de la saga ou de la personne, par date de sortie, avec les rôles"() {

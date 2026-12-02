@@ -6,7 +6,7 @@ import {
   CLASSEMENTS, DUREE_SANS_LIMITE, FORMATS, LARGEUR_CONSEILLEE, STATUTS, afficheParDefaut, affichesProposees, choisirResultat, classer,
   completerFiche, dateDuJour, lireLigneImport,
   ficheDepuisTmdb, ficheManuelle, filmsDuNom, filtrer, nomSaga, formaterDuree, genresPresents, identifiant, libelleClassification,
-  libelleFormat, libelleStatut, lireStatut, pastilleClassification,
+  libelleFormat, libelleStatut, lireStatut, pastilleClassification, sagasAPlusieursFilms,
 } from "./films.js";
 import { ErreurGitHub, creerClientGitHub } from "./github.js";
 import { ouvrirStockage } from "./stockage.js";
@@ -14,7 +14,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.8";
+const VERSION = "0.4.9";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -506,7 +506,7 @@ function ecranCollection({ incontournables = false } = {}) {
       resultats.append(el("p", { classe: "vide" }, "Aucun film ne correspond. Essaie une durée plus longue ou moins de filtres."));
       return;
     }
-    for (const section of classer(trouves, etat.classement)) {
+    for (const section of classer(trouves, etat.classement, sagasAPlusieursFilms(tous))) {
       if (section.titre) {
         resultats.append(el("h2", { classe: "section-titre" }, section.titre,
           el("span", { classe: "section-titre__nombre" }, String(section.films.length))));
@@ -857,7 +857,8 @@ function ecranFilm(id) {
       el("h2", { classe: "bloc__titre" }, "Acteurs principaux"),
       el("ul", { classe: "acteurs" }, film.acteurs.map((a) => el("li", {},
         lienRecherche(a.nom), a.role ? el("span", { classe: "acteurs__role" }, a.role) : null)))) : null,
-    film.saga ? el("section", { classe: "bloc" },
+    // Saga affichée seulement si au moins deux de ses films sont dans la collection.
+    sagasAPlusieursFilms(filmsSeuls()).has(film.saga) ? el("section", { classe: "bloc" },
       el("h2", { classe: "bloc__titre" }, "Saga"), el("div", { classe: "noms" }, lienRecherche(film.saga, nomSaga(film.saga) || film.saga))) : null,
     el("section", { classe: "bloc" },
       el("h2", { classe: "bloc__titre" }, "Ma critique"), zoneCritique,
