@@ -529,8 +529,7 @@ function ecranCollection({ incontournables = false } = {}) {
     libelleDuree.classList.toggle("duree__valeur--active", f.dureeMax < DUREE_SANS_LIMITE);
   };
   majLibelleDuree();
-  // Curseur de durée : seulement pour le classement par titre.
-  const blocDuree = el("div", { classe: "duree", hidden: etat.classement !== CLASSEMENT_PAR_DEFAUT },
+  const blocDuree = el("div", { classe: "duree" },
     icone("horloge"), libelleDuree, curseur);
 
   const boutonFiltres = el("button", { type: "button", classe: "bouton-filtres", "aria-expanded": String(etat.filtresOuverts) },
@@ -700,14 +699,6 @@ function ecranCollection({ incontournables = false } = {}) {
   curseur.addEventListener("input", () => { f.dureeMax = Number(curseur.value); majLibelleDuree(); majResultats(); suivreEtapes(); });
   selectClassement.addEventListener("change", () => {
     etat.classement = selectClassement.value;
-    // Le curseur de durée ne sert qu'au classement par titre : ailleurs il est masqué, et sa limite
-    // supprimée (jamais de filtre invisible).
-    if (etat.classement !== CLASSEMENT_PAR_DEFAUT) {
-      f.dureeMax = DUREE_SANS_LIMITE;
-      curseur.value = String(DUREE_SANS_LIMITE);
-      majLibelleDuree();
-    }
-    blocDuree.hidden = etat.classement !== CLASSEMENT_PAR_DEFAUT;
     majResultats();
     suivreEtapes();
   });
