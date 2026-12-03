@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.39";
+const VERSION = "0.4.40";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -59,6 +59,7 @@ const ICONES = {
   revoir: "M4 12a8 8 0 1 0 2.3-5.7 M4 4v4.5h4.5",
   poubelle: "M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3",
   croix: "M6 6l12 12 M18 6 6 18",
+  haut: "M12 19V5 M5 12l7-7 7 7",
   photo: "M4 8h3l2-3h6l2 3h3v11H4z M12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7z",
 };
 
@@ -291,46 +292,10 @@ function reculer(n) {
   });
 }
 
-// Entrée « liste descendue » laissée juste devant nous par un retour (l'état d'où on l'a quittée),
-// ou null. Quand la liste redescend depuis ce même état, on y revient (history.forward) au lieu
-// d'en ajouter une nouvelle : les navigateurs sautent au retour une entrée ajoutée sans que la page
-// ait été touchée entre-temps (faire défiler ne compte pas), et l'application se fermait.
-// L'écran compte autant que l'état : une entrée des incontournables ne doit jamais resservir à la
-// collection (elle y ramenait les incontournables).
-let defilementEnAvant = null;
-const empreinte = () => JSON.stringify([normaliserAdresse(location.hash), history.state]);
-function retenirEnAvant(quittee) {
-  defilementEnAvant = quittee?.derniere === "defilement" ? empreinte() : null;
-}
-
 // Ajoute une entrée à l'historique (toute entrée en avant disparaît alors).
 function empiler(etatEntree, adresse) {
-  defilementEnAvant = null;
   if (adresse === undefined) history.pushState(etatEntree, "");
   else history.pushState(etatEntree, "", adresse);
-}
-
-// Revient sur l'entrée « liste descendue » restée en avant ; vrai si c'est fait.
-let avanceEnCours = false;
-async function avancer() {
-  const attendu = defilementEnAvant;
-  defilementEnAvant = null;
-  if (!attendu || empreinte() !== attendu) return false;
-  const adresse = normaliserAdresse(location.hash);
-  avanceEnCours = true; // l'adresse peut changer un instant : hashchange doit l'ignorer
-  const bouge = await new Promise((resoudre) => {
-    attenteRetour = () => resoudre(true);
-    history.forward();
-    // Rien en avant finalement : on n'attend pas indéfiniment.
-    setTimeout(() => { if (attenteRetour) { attenteRetour = null; resoudre(false); } }, 500);
-  });
-  etatHistorique = history.state;
-  const reussi = normaliserAdresse(location.hash) === adresse && history.state?.derniere === "defilement";
-  // Pas l'entrée attendue : on revient là où on était, et une nouvelle entrée sera ajoutée.
-  if (!reussi && bouge) await reculer(1);
-  etatHistorique = history.state;
-  setTimeout(() => { avanceEnCours = false; }, 0);
-  return reussi;
 }
 
 // Va à un écran : l'historique est remis en forme pour que le retour suive toujours le même chemin
@@ -345,7 +310,6 @@ async function naviguer(cible) {
     if (pile.length > 1) await reculer(pile.length - 1);
     while (history.state?.derniere) await reculer(1);
     history.replaceState({ niveau: 0 }, "", chaine[0]);
-    defilementEnAvant = null; // l'entrée en avant était celle de l'autre onglet
     pile = [chaine[0]];
     commun = 1;
   } else if (commun < pile.length) {
@@ -369,8 +333,6 @@ window.addEventListener("popstate", (evenement) => {
     resoudre();
     return;
   }
-  // Retour depuis une liste descendue : son entrée reste en avant, prête à resservir.
-  retenirEnAvant(quittee);
   const adresse = normaliserAdresse(location.hash);
   const niveau = evenement.state?.niveau;
   if (niveau == null) {
@@ -392,8 +354,6 @@ window.addEventListener("popstate", (evenement) => {
     // Étapes défaites à la main entre-temps : leurs entrées n'ont plus rien à défaire, on les retire
     // pour que le prochain retour ne tombe pas dans le vide.
     nettoyerEtapes();
-    // Liste descendue : elle remonte tout en haut, en douceur, sans être redessinée.
-    if (defaites.length && defaites.every(([nom]) => nom === "defilement")) return;
     if (defaites.length) {
       // Fermer le panneau des filtres garde la liste à sa place ; le reste la réaffiche en haut.
       const position = defaites.every(([nom]) => nom === "filtres") ? window.scrollY : 0;
@@ -435,52 +395,14 @@ const ETAPES_LISTE = {
     active: () => etat.filtresOuverts,
     defaire: () => { etat.filtresOuverts = false; },
   },
-  // Liste descendue : elle remonte tout en haut.
-  defilement: {
-    active: () => listeDescendue(),
-    defaire: () => window.scrollTo({ top: 0, behavior: "smooth" }),
-  },
 };
 
-// Une liste (collection, incontournables) est descendue au-delà de ce seuil, en pixels.
-const SEUIL_DEFILEMENT = 40;
 // Une liste (collection, incontournables) est à l'écran : les étapes de liste ne valent que là.
 const surUneListe = () => normaliserAdresse(location.hash) === routeAffichee
   && ["collection", "incontournables"].includes(routeActuelle().nom);
-const listeDescendue = () => window.scrollY > SEUIL_DEFILEMENT && surUneListe();
-// Suivi du défilement : une entrée d'historique dès que la liste descend, retirée quand elle revient
-// tout en haut ; seuls ces passages comptent, pas chaque pixel.
-// Une descente faite au doigt est notée quand le doigt se lève : les navigateurs ignorent au retour
-// une entrée ajoutée sans que la page ait été touchée, et le lever du doigt peut compter comme un
-// toucher, pas le défilement lui-même (sans cela, ouvrir l'application, descendre puis faire retour
-// la fermait au lieu de remonter la liste).
-let descendue = false;
-window.addEventListener("scroll", () => {
-  if (listeDescendue() === descendue) return;
-  if (!descendue && toucheEnCours) return; // notée au lever du doigt
-  descendue = !descendue;
-  suivreEtapes();
-}, { passive: true });
-window.addEventListener("touchend", () => {
-  if (descendue || !listeDescendue()) return;
-  descendue = true;
-  const courant = history.state ?? {};
-  // Ajout immédiat, pendant le geste ; sinon (suivi occupé, entrée en avant à reprendre) par le suivi.
-  if (suivisEnAttente || courant.defilement || defilementEnAvant === empreinte()) {
-    suivreEtapes();
-    return;
-  }
-  empiler({ ...courant, defilement: true, derniere: "defilement" });
-  etatHistorique = history.state;
-}, { passive: true });
-
 // Retire les entrées du dessus dont l'étape n'est plus en cours, et efface la marque des autres.
 async function nettoyerEtapes() {
-  while (history.state?.derniere && !ETAPES_LISTE[history.state.derniere]?.active()) {
-    const quittee = history.state;
-    await reculer(1);
-    retenirEnAvant(quittee);
-  }
+  while (history.state?.derniere && !ETAPES_LISTE[history.state.derniere]?.active()) await reculer(1);
   const courant = history.state ?? {};
   const inactives = Object.keys(ETAPES_LISTE).filter((nom) => courant[nom] && !ETAPES_LISTE[nom].active());
   if (inactives.length) history.replaceState({ ...courant, ...Object.fromEntries(inactives.map((nom) => [nom, false])) }, "");
@@ -491,9 +413,7 @@ async function nettoyerEtapes() {
 // à la main (champ vidé, Titre rechoisi, curseur ramené au bout, panneau refermé), puis ajoute une
 // entrée pour chaque étape qui vient de commencer.
 let suiviEnCours = Promise.resolve();
-let suivisEnAttente = 0;
 function suivreEtapes() {
-  suivisEnAttente++;
   suiviEnCours = suiviEnCours.then(async () => {
     // Ailleurs (fiche…), rien à suivre : le classement en cours, par exemple, ne doit pas ajouter
     // son entrée au-dessus de la fiche (il fallait alors deux retours pour en sortir).
@@ -501,19 +421,17 @@ function suivreEtapes() {
     await nettoyerEtapes();
     for (const [nom, etape] of Object.entries(ETAPES_LISTE)) {
       const courant = history.state ?? {};
-      if (!etape.active() || courant[nom]) continue;
-      if (nom === "defilement" && await avancer()) continue;
-      empiler({ ...courant, [nom]: true, derniere: nom });
+      if (etape.active() && !courant[nom]) empiler({ ...courant, [nom]: true, derniere: nom });
     }
     etatHistorique = history.state;
-  }).finally(() => { suivisEnAttente--; });
+  });
   return suiviEnCours;
 }
 
 // Adresse changée à la main : nouvel écran au-dessus de la pile.
 window.addEventListener("hashchange", () => {
   const adresse = normaliserAdresse(location.hash);
-  if (attenteRetour || avanceEnCours || adresse === pile[pile.length - 1]) return;
+  if (attenteRetour || adresse === pile[pile.length - 1]) return;
   history.replaceState({ niveau: pile.length }, "", adresse);
   pile.push(adresse);
   afficher();
@@ -534,6 +452,11 @@ document.addEventListener("click", (evenement) => {
 // sections repliées, tout en haut. Les entrées d'historique des étapes ainsi défaites sont retirées
 // avant de partir, pour que le retour ne tombe pas dans le vide.
 async function allerALaListe(adresse, liste) {
+  // Déjà sur cet onglet, classé par titre : la liste remonte simplement tout en haut, en douceur.
+  if (normaliserAdresse(adresse) === routeAffichee && etat.classement === CLASSEMENT_PAR_DEFAUT) {
+    remonterEnHaut();
+    return;
+  }
   etat.classement = CLASSEMENT_PAR_DEFAUT;
   etat.sectionsOuvertes.delete(liste);
   etat.defilement.set(normaliserAdresse(adresse), 0);
@@ -545,6 +468,22 @@ async function allerALaListe(adresse, liste) {
   await naviguer(adresse);
   await suivreEtapes();
 }
+
+// Bouton ↑ « Remonter en haut », en bas à droite au-dessus de la barre de navigation : il apparaît
+// sur les listes (collection, incontournables) descendues d'environ un écran, sauf panneau des
+// filtres ouvert.
+const remonterEnHaut = () => window.scrollTo({ top: 0, behavior: "smooth" });
+const boutonHaut = el("button", {
+  type: "button", classe: "remonter", "aria-label": "Remonter en haut", tabindex: "-1", onclick: remonterEnHaut,
+}, icone("haut"));
+document.body.append(boutonHaut);
+function majBoutonHaut() {
+  const visible = surUneListe() && !etat.filtresOuverts && window.scrollY > window.innerHeight * 0.8;
+  boutonHaut.classList.toggle("remonter--visible", visible);
+  boutonHaut.tabIndex = visible ? 0 : -1;
+  boutonHaut.setAttribute("aria-hidden", String(!visible));
+}
+window.addEventListener("scroll", majBoutonHaut, { passive: true });
 
 // Au démarrage : la collection est toujours la première entrée ; une adresse profonde (fiche…) est
 // reconstruite par-dessus, pour que le retour mène à la liste.
@@ -598,6 +537,7 @@ async function afficher({ retour = false } = {}) {
   const retourSurFiche = retour && route.nom === "film";
   const position = liste || retourSurFiche ? etat.defilement.get(routeAffichee) ?? 0 : 0;
   placerLaPage(position);
+  majBoutonHaut();
 }
 
 // Place la page tout de suite, puis encore juste après l'affichage (images, clavier qui se ferme…) :
@@ -726,6 +666,7 @@ function ecranCollection({ incontournables = false } = {}) {
     classement.hidden = ouvert;
     boutonFiltres.setAttribute("aria-expanded", String(ouvert));
     zoneListe.classList.toggle("zone-liste--voilee", ouvert);
+    majBoutonHaut();
     suivreEtapes();
   }
   // Bouton du bas du panneau : referme le panneau ; son texte donne le nombre de films trouvés.
