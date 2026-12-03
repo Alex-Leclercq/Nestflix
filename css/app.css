@@ -198,14 +198,15 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 46px;
-  padding: 0 14px;
+  height: 48px;
+  padding: 0 6px 0 16px;
+  cursor: text;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--bordure);
   color: var(--texte-doux);
 }
-.recherche--seule { margin: 4px 0 12px; }
+.recherche--seule { margin: 4px 0 12px; padding-right: 16px; }
 .recherche__champ {
   flex: 1;
   min-width: 0;
@@ -284,42 +285,60 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
 }
 .duree__curseur:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--texte); outline-offset: 2px; }
 
-.barre-outils__ligne {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 4px;
-}
+/* Bouton Filtres, dans le champ de recherche : l'icône seule ; avec des filtres actifs, une pastille
+   miel qui en donne le nombre. */
 .bouton-filtres {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 14px;
+  justify-content: center;
+  gap: 4px;
+  min-width: 38px;
+  height: 38px;
+  padding: 0 10px;
   border-radius: 999px;
-  border: 1px solid var(--bordure);
+  border: 0;
   background: transparent;
-  font-size: 0.92rem;
+  color: var(--texte-doux);
+  cursor: pointer;
 }
-.bouton-filtres--actif { border-color: var(--miel); color: var(--miel); }
+.bouton-filtres[aria-expanded="true"] { background: var(--surface-2); color: var(--texte); }
+.bouton-filtres--actif, .bouton-filtres--actif[aria-expanded="true"] { background: var(--miel); color: var(--sur-miel); }
 .bouton-filtres__nombre:empty { display: none; }
-.bouton-filtres__nombre {
-  min-width: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--miel);
-  color: var(--sur-miel);
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-align: center;
-}
+.bouton-filtres__nombre { font-size: 0.85rem; font-weight: 700; }
+
+/* « Classer par » : une liste déroulante en forme de pastille, avec son chevron. */
 .classement__libelle {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  margin-top: 16px;
   font-size: 0.88rem;
   color: var(--texte-doux);
+}
+.classement__choix { position: relative; display: inline-flex; align-items: center; }
+.classement__choix .classement {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 36px;
+  padding: 0 34px 0 14px;
+  border-radius: 999px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.classement__choix .classement:focus-visible { outline: 2px solid var(--miel); outline-offset: 2px; }
+.classement__chevron {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -6px;
+  border-right: 2px solid var(--miel);
+  border-bottom: 2px solid var(--miel);
+  transform: rotate(45deg);
+  pointer-events: none;
 }
 .classement, .champ {
   min-height: 40px;

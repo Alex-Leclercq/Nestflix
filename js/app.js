@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.25";
+const VERSION = "0.4.26";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -558,16 +558,23 @@ function ecranCollection({ incontournables = false } = {}) {
     icone("horloge"), libelleDuree,
     el("div", { classe: "duree__piste" }, el("div", { classe: "duree__rail" }), plage, curseurMin, curseurMax));
 
-  const boutonFiltres = el("button", { type: "button", classe: "bouton-filtres", "aria-expanded": String(etat.filtresOuverts) },
-    icone("filtres"), "Filtres", el("span", { classe: "bouton-filtres__nombre" }));
+  // Bouton Filtres : une icône dans le champ de recherche, avec le nombre de filtres actifs.
+  const boutonFiltres = el("button", {
+    type: "button", classe: "bouton-filtres", "aria-expanded": String(etat.filtresOuverts), "aria-label": "Filtres",
+  }, icone("filtres"), el("span", { classe: "bouton-filtres__nombre" }));
   const selectClassement = el("select", { classe: "classement", "aria-label": "Classer par" },
     CLASSEMENTS.map((c) => el("option", { value: c.valeur, selected: c.valeur === etat.classement }, c.libelle)));
+  // Toucher le champ en dehors du bouton Filtres place le curseur dans la recherche.
+  const recherche = el("div", { classe: "recherche" }, icone("recherche"), champ, boutonFiltres);
+  recherche.addEventListener("click", (evenement) => {
+    if (!evenement.target.closest("button")) champ.focus();
+  });
   const panneau = el("div", { classe: "panneau-filtres", hidden: !etat.filtresOuverts });
 
   const barre = el("div", { classe: "barre-outils" },
-    el("label", { classe: "recherche" }, icone("recherche"), champ),
-    el("div", { classe: "barre-outils__ligne" }, boutonFiltres,
-      el("label", { classe: "classement__libelle" }, "Classer par", selectClassement)),
+    recherche,
+    el("label", { classe: "classement__libelle" }, "Classer par",
+      el("span", { classe: "classement__choix" }, selectClassement, el("span", { classe: "classement__chevron", "aria-hidden": "true" }))),
     panneau);
 
   const compteur = el("p", { classe: "compteur" });
@@ -658,6 +665,7 @@ function ecranCollection({ incontournables = false } = {}) {
       + (dureeLimitee(f) ? 1 : 0);
     boutonFiltres.querySelector(".bouton-filtres__nombre").textContent = actifs ? String(actifs) : "";
     boutonFiltres.classList.toggle("bouton-filtres--actif", actifs > 0);
+    boutonFiltres.setAttribute("aria-label", actifs ? `Filtres (${actifs} actif${actifs > 1 ? "s" : ""})` : "Filtres");
     const nom = incontournables ? "incontournable" : "film";
     compteur.textContent = trouves.length === base.length
       ? `${base.length} ${nom}${base.length > 1 ? "s" : ""}`
