@@ -507,13 +507,16 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: rgba(16, 24, 40, 0.88);
+  color: var(--sur-miel);
+  /* Pastille pleine, détourée d'un fin anneau couleur du fond et posée sur une ombre légère :
+     lisible sur toutes les affiches, claires comme sombres. */
+  box-shadow: 0 0 0 2px rgba(16, 24, 40, 0.9), 0 3px 8px rgba(0, 0, 0, 0.6);
 }
-.badge-statut .icone { width: 15px; height: 15px; stroke-width: 2.2; }
-.badge-statut--incontournable { background: var(--statut-incontournable); color: var(--sur-miel); }
+.badge-statut .icone { width: 15px; height: 15px; stroke-width: 2.4; }
+.badge-statut--incontournable { background: var(--statut-incontournable); }
 .badge-statut--incontournable .icone { fill: currentColor; }
-.badge-statut--a-revoir { color: var(--statut-a-revoir); }
-.badge-statut--vu { color: var(--statut-vu); }
+.badge-statut--a-revoir { background: var(--statut-a-revoir); }
+.badge-statut--vu { background: var(--statut-vu); }
 
 /* ---------- Fiche d'un film ---------- */
 
