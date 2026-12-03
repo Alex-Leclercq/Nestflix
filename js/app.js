@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.32";
+const VERSION = "0.4.33";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -442,8 +442,26 @@ document.addEventListener("click", (evenement) => {
   if (!lien || evenement.defaultPrevented || evenement.button !== 0
     || evenement.metaKey || evenement.ctrlKey || evenement.shiftKey || evenement.altKey) return;
   evenement.preventDefault();
-  naviguer(lien.getAttribute("href"));
+  const route = lien.closest(".navigation") ? lien.dataset.route : null;
+  if (route === "collection" || route === "incontournables") allerALaListe(lien.getAttribute("href"), route);
+  else naviguer(lien.getAttribute("href"));
 });
+
+// Collection ou Incontournables touchés dans la barre du bas : la liste repart classée par titre,
+// sections repliées, tout en haut. Les entrées d'historique des étapes ainsi défaites sont retirées
+// avant de partir, pour que le retour ne tombe pas dans le vide.
+async function allerALaListe(adresse, liste) {
+  etat.classement = CLASSEMENT_PAR_DEFAUT;
+  etat.sectionsOuvertes.delete(liste);
+  etat.defilement.set(normaliserAdresse(adresse), 0);
+  if (["collection", "incontournables"].includes(routeActuelle().nom)) {
+    window.scrollTo(0, 0);
+    await suivreEtapes();
+  }
+  routeAffichee = null; // même écran : il est redessiné
+  await naviguer(adresse);
+  await suivreEtapes();
+}
 
 // Au démarrage : la collection est toujours la première entrée ; une adresse profonde (fiche…) est
 // reconstruite par-dessus, pour que le retour mène à la liste.
