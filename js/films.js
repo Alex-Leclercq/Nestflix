@@ -14,15 +14,14 @@ export const FORMATS = [
   { valeur: "4k", libelle: "4K" },
 ];
 
+// Classements proposés sur les listes (classer() sait aussi faire « realisateur » et « ajout »).
 export const CLASSEMENTS = [
   { valeur: "titre", libelle: "Titre" },
   { valeur: "duree", libelle: "Durée" },
   { valeur: "annee", libelle: "Année" },
-  { valeur: "realisateur", libelle: "Réalisateur" },
   { valeur: "genre", libelle: "Genre" },
   { valeur: "saga", libelle: "Saga" },
   { valeur: "statut", libelle: "Statut" },
-  { valeur: "ajout", libelle: "Ajout récent" },
 ];
 // Classement à l'ouverture, et celui où ramène le retour depuis un autre classement.
 export const CLASSEMENT_PAR_DEFAUT = "titre";

@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.33";
+const VERSION = "0.4.34";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -600,8 +600,6 @@ function ecranCollection({ incontournables = false } = {}) {
   const boutonFiltres = el("button", {
     type: "button", classe: "bouton-filtres", "aria-expanded": String(etat.filtresOuverts), "aria-label": "Filtres",
   }, icone("filtres"), el("span", { classe: "bouton-filtres__nombre" }));
-  const selectClassement = el("select", { classe: "classement", "aria-label": "Classer par" },
-    CLASSEMENTS.map((c) => el("option", { value: c.valeur, selected: c.valeur === etat.classement }, c.libelle)));
   // Toucher le champ en dehors du bouton Filtres place le curseur dans la recherche.
   const recherche = el("div", { classe: "recherche" }, icone("recherche"), champ, boutonFiltres);
   recherche.addEventListener("click", (evenement) => {
@@ -609,9 +607,15 @@ function ecranCollection({ incontournables = false } = {}) {
   });
   const panneau = el("div", { classe: "panneau-filtres", hidden: !etat.filtresOuverts });
 
-  // « Classer par » : masqué tant que le panneau des filtres est ouvert, pour ne pas s'y tromper.
-  const classement = el("label", { classe: "classement__libelle", hidden: etat.filtresOuverts }, "Classer par",
-    el("span", { classe: "classement__choix" }, selectClassement, el("span", { classe: "classement__chevron", "aria-hidden": "true" })));
+  // Classement : une rangée de pastilles (celle du classement en cours en miel), qui défile de côté
+  // si elle dépasse l'écran. Masquée tant que le panneau des filtres est ouvert, pour ne pas s'y tromper.
+  const pastillesClassement = CLASSEMENTS.map((c) => el("button", {
+    type: "button", classe: "pastille pastille--classement", "aria-pressed": String(c.valeur === etat.classement),
+    onclick: () => choisirClassement(c.valeur),
+  }, c.libelle));
+  const classement = el("div", {
+    classe: "classements", role: "group", "aria-label": "Classer par", hidden: etat.filtresOuverts,
+  }, pastillesClassement);
   const barre = el("div", { classe: "barre-outils" }, recherche, classement, panneau);
 
   const compteur = el("p", { classe: "compteur" });
@@ -811,13 +815,15 @@ function ecranCollection({ incontournables = false } = {}) {
     suivreEtapes();
   }
   for (const curseur of [curseurMin, curseurMax]) curseur.addEventListener("input", () => bougerDuree(curseur));
-  selectClassement.addEventListener("change", () => {
-    etat.classement = selectClassement.value;
+  function choisirClassement(valeur) {
+    if (valeur === etat.classement) return;
+    etat.classement = valeur;
+    CLASSEMENTS.forEach((c, i) => pastillesClassement[i].setAttribute("aria-pressed", String(c.valeur === valeur)));
     // Nouveau classement : toutes les sections repliées.
     etat.sectionsOuvertes.delete(liste);
     majResultats();
     suivreEtapes();
-  });
+  }
   boutonFiltres.addEventListener("click", () => basculerPanneau(!etat.filtresOuverts));
   boutonHasard.addEventListener("click", () => {
     if (!derniereListe.length) return;

@@ -308,40 +308,19 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
 .bouton-filtres__nombre:empty { display: none; }
 .bouton-filtres__nombre { font-size: 0.85rem; font-weight: 700; }
 
-/* « Classer par » : une liste déroulante en forme de pastille, avec son chevron. */
-.classement__libelle {
+/* Classement : rangée de pastilles sans libellé, réparties sur toute la largeur ; sur un écran
+   trop étroit, la rangée défile de côté. */
+.classements {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 16px;
-  font-size: 0.88rem;
-  color: var(--texte-doux);
+  gap: 6px;
+  margin: 14px -16px 0;
+  padding: 0 16px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.classement__choix { position: relative; display: inline-flex; align-items: center; }
-.classement__choix .classement {
-  -webkit-appearance: none;
-  appearance: none;
-  min-height: 36px;
-  padding: 0 34px 0 14px;
-  border-radius: 999px;
-  font-size: 0.92rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.classement__choix .classement:focus-visible { outline: 2px solid var(--miel); outline-offset: 2px; }
-.classement__chevron {
-  position: absolute;
-  right: 14px;
-  top: 50%;
-  width: 7px;
-  height: 7px;
-  margin-top: -6px;
-  border-right: 2px solid var(--miel);
-  border-bottom: 2px solid var(--miel);
-  transform: rotate(45deg);
-  pointer-events: none;
-}
-.classement, .champ {
+.classements::-webkit-scrollbar { display: none; }
+.classements .pastille { flex: 1 0 auto; min-height: 34px; padding: 0 6px; font-size: 0.86rem; white-space: nowrap; }
+.champ {
   min-height: 40px;
   padding: 0 12px;
   border-radius: 10px;
