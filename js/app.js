@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.31";
+const VERSION = "0.4.33";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -339,6 +339,8 @@ window.addEventListener("popstate", (evenement) => {
     // Étapes défaites à la main entre-temps : leurs entrées n'ont plus rien à défaire, on les retire
     // pour que le prochain retour ne tombe pas dans le vide.
     nettoyerEtapes();
+    // Liste descendue : elle remonte tout en haut, en douceur, sans être redessinée.
+    if (defaites.length && defaites.every(([nom]) => nom === "defilement")) return;
     if (defaites.length) {
       // Fermer le panneau des filtres garde la liste à sa place ; le reste la réaffiche en haut.
       const position = defaites.every(([nom]) => nom === "filtres") ? window.scrollY : 0;
@@ -380,7 +382,25 @@ const ETAPES_LISTE = {
     active: () => etat.filtresOuverts,
     defaire: () => { etat.filtresOuverts = false; },
   },
+  // Liste descendue : elle remonte tout en haut.
+  defilement: {
+    active: () => listeDescendue(),
+    defaire: () => window.scrollTo({ top: 0, behavior: "smooth" }),
+  },
 };
+
+// Une liste (collection, incontournables) est descendue au-delà de ce seuil, en pixels.
+const SEUIL_DEFILEMENT = 40;
+const listeDescendue = () => window.scrollY > SEUIL_DEFILEMENT
+  && normaliserAdresse(location.hash) === routeAffichee && ["collection", "incontournables"].includes(routeActuelle().nom);
+// Suivi du défilement : une entrée d'historique dès que la liste descend, retirée quand elle revient
+// tout en haut ; seuls ces passages comptent, pas chaque pixel.
+let descendue = false;
+window.addEventListener("scroll", () => {
+  if (listeDescendue() === descendue) return;
+  descendue = !descendue;
+  suivreEtapes();
+}, { passive: true });
 
 // Retire les entrées du dessus dont l'étape n'est plus en cours, et efface la marque des autres.
 async function nettoyerEtapes() {
@@ -422,8 +442,26 @@ document.addEventListener("click", (evenement) => {
   if (!lien || evenement.defaultPrevented || evenement.button !== 0
     || evenement.metaKey || evenement.ctrlKey || evenement.shiftKey || evenement.altKey) return;
   evenement.preventDefault();
-  naviguer(lien.getAttribute("href"));
+  const route = lien.closest(".navigation") ? lien.dataset.route : null;
+  if (route === "collection" || route === "incontournables") allerALaListe(lien.getAttribute("href"), route);
+  else naviguer(lien.getAttribute("href"));
 });
+
+// Collection ou Incontournables touchés dans la barre du bas : la liste repart classée par titre,
+// sections repliées, tout en haut. Les entrées d'historique des étapes ainsi défaites sont retirées
+// avant de partir, pour que le retour ne tombe pas dans le vide.
+async function allerALaListe(adresse, liste) {
+  etat.classement = CLASSEMENT_PAR_DEFAUT;
+  etat.sectionsOuvertes.delete(liste);
+  etat.defilement.set(normaliserAdresse(adresse), 0);
+  if (["collection", "incontournables"].includes(routeActuelle().nom)) {
+    window.scrollTo(0, 0);
+    await suivreEtapes();
+  }
+  routeAffichee = null; // même écran : il est redessiné
+  await naviguer(adresse);
+  await suivreEtapes();
+}
 
 // Au démarrage : la collection est toujours la première entrée ; une adresse profonde (fiche…) est
 // reconstruite par-dessus, pour que le retour mène à la liste.
