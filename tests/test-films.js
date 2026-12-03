@@ -241,6 +241,13 @@ const tests = {
     egal(chaineNavigation(["#/", "#/film/a"], "#/"), ["#/"]);
     egal(chaineNavigation(["#/", "#/film/a"], ""), ["#/"]);
     egal(chaineNavigation(["#/", "#/incontournables"], "#/reglages"), ["#/", "#/reglages"]);
+    // Incontournables : un onglet de départ, comme la collection (le retour depuis lui ferme l'application).
+    egal(chaineNavigation(["#/"], "#/incontournables"), ["#/incontournables"]);
+    egal(chaineNavigation(["#/", "#/film/a"], "#/incontournables"), ["#/incontournables"]);
+    egal(chaineNavigation(["#/incontournables"], "#/film/a"), ["#/incontournables", "#/film/a"]);
+    egal(chaineNavigation(["#/incontournables"], "#/reglages"), ["#/incontournables", "#/reglages"]);
+    egal(chaineNavigation(["#/incontournables"], "#/ajouter"), ["#/incontournables", "#/ajouter"]);
+    egal(chaineNavigation(["#/incontournables", "#/film/a"], "#/"), ["#/"]);
     // Après l'ajout d'un film, sa fiche revient à la collection, pas à l'écran d'ajout.
     egal(chaineNavigation(["#/", "#/ajouter", "#/ajouter/9"], "#/film/x"), ["#/", "#/film/x"]);
     egal(chaineNavigation(["#/"], "#/ajouter/9"), ["#/", "#/ajouter", "#/ajouter/9"]);
