@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.38";
+const VERSION = "0.4.39";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -295,9 +295,12 @@ function reculer(n) {
 // ou null. Quand la liste redescend depuis ce même état, on y revient (history.forward) au lieu
 // d'en ajouter une nouvelle : les navigateurs sautent au retour une entrée ajoutée sans que la page
 // ait été touchée entre-temps (faire défiler ne compte pas), et l'application se fermait.
+// L'écran compte autant que l'état : une entrée des incontournables ne doit jamais resservir à la
+// collection (elle y ramenait les incontournables).
 let defilementEnAvant = null;
+const empreinte = () => JSON.stringify([normaliserAdresse(location.hash), history.state]);
 function retenirEnAvant(quittee) {
-  defilementEnAvant = quittee?.derniere === "defilement" ? JSON.stringify(history.state) : null;
+  defilementEnAvant = quittee?.derniere === "defilement" ? empreinte() : null;
 }
 
 // Ajoute une entrée à l'historique (toute entrée en avant disparaît alors).
@@ -308,18 +311,26 @@ function empiler(etatEntree, adresse) {
 }
 
 // Revient sur l'entrée « liste descendue » restée en avant ; vrai si c'est fait.
+let avanceEnCours = false;
 async function avancer() {
   const attendu = defilementEnAvant;
   defilementEnAvant = null;
-  if (!attendu || JSON.stringify(history.state) !== attendu) return false;
-  await new Promise((resoudre) => {
-    attenteRetour = resoudre;
+  if (!attendu || empreinte() !== attendu) return false;
+  const adresse = normaliserAdresse(location.hash);
+  avanceEnCours = true; // l'adresse peut changer un instant : hashchange doit l'ignorer
+  const bouge = await new Promise((resoudre) => {
+    attenteRetour = () => resoudre(true);
     history.forward();
     // Rien en avant finalement : on n'attend pas indéfiniment.
-    setTimeout(() => { if (attenteRetour === resoudre) { attenteRetour = null; resoudre(); } }, 500);
+    setTimeout(() => { if (attenteRetour) { attenteRetour = null; resoudre(false); } }, 500);
   });
   etatHistorique = history.state;
-  return history.state?.derniere === "defilement";
+  const reussi = normaliserAdresse(location.hash) === adresse && history.state?.derniere === "defilement";
+  // Pas l'entrée attendue : on revient là où on était, et une nouvelle entrée sera ajoutée.
+  if (!reussi && bouge) await reculer(1);
+  etatHistorique = history.state;
+  setTimeout(() => { avanceEnCours = false; }, 0);
+  return reussi;
 }
 
 // Va à un écran : l'historique est remis en forme pour que le retour suive toujours le même chemin
@@ -334,6 +345,7 @@ async function naviguer(cible) {
     if (pile.length > 1) await reculer(pile.length - 1);
     while (history.state?.derniere) await reculer(1);
     history.replaceState({ niveau: 0 }, "", chaine[0]);
+    defilementEnAvant = null; // l'entrée en avant était celle de l'autre onglet
     pile = [chaine[0]];
     commun = 1;
   } else if (commun < pile.length) {
@@ -454,7 +466,7 @@ window.addEventListener("touchend", () => {
   descendue = true;
   const courant = history.state ?? {};
   // Ajout immédiat, pendant le geste ; sinon (suivi occupé, entrée en avant à reprendre) par le suivi.
-  if (suivisEnAttente || courant.defilement || defilementEnAvant === JSON.stringify(courant)) {
+  if (suivisEnAttente || courant.defilement || defilementEnAvant === empreinte()) {
     suivreEtapes();
     return;
   }
@@ -501,7 +513,7 @@ function suivreEtapes() {
 // Adresse changée à la main : nouvel écran au-dessus de la pile.
 window.addEventListener("hashchange", () => {
   const adresse = normaliserAdresse(location.hash);
-  if (attenteRetour || adresse === pile[pile.length - 1]) return;
+  if (attenteRetour || avanceEnCours || adresse === pile[pile.length - 1]) return;
   history.replaceState({ niveau: pile.length }, "", adresse);
   pile.push(adresse);
   afficher();
