@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.35";
+const VERSION = "0.4.36";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -291,6 +291,37 @@ function reculer(n) {
   });
 }
 
+// Entrée « liste descendue » laissée juste devant nous par un retour (l'état d'où on l'a quittée),
+// ou null. Quand la liste redescend depuis ce même état, on y revient (history.forward) au lieu
+// d'en ajouter une nouvelle : les navigateurs sautent au retour une entrée ajoutée sans que la page
+// ait été touchée entre-temps (faire défiler ne compte pas), et l'application se fermait.
+let defilementEnAvant = null;
+function retenirEnAvant(quittee) {
+  defilementEnAvant = quittee?.derniere === "defilement" ? JSON.stringify(history.state) : null;
+}
+
+// Ajoute une entrée à l'historique (toute entrée en avant disparaît alors).
+function empiler(etatEntree, adresse) {
+  defilementEnAvant = null;
+  if (adresse === undefined) history.pushState(etatEntree, "");
+  else history.pushState(etatEntree, "", adresse);
+}
+
+// Revient sur l'entrée « liste descendue » restée en avant ; vrai si c'est fait.
+async function avancer() {
+  const attendu = defilementEnAvant;
+  defilementEnAvant = null;
+  if (!attendu || JSON.stringify(history.state) !== attendu) return false;
+  await new Promise((resoudre) => {
+    attenteRetour = resoudre;
+    history.forward();
+    // Rien en avant finalement : on n'attend pas indéfiniment.
+    setTimeout(() => { if (attenteRetour === resoudre) { attenteRetour = null; resoudre(); } }, 500);
+  });
+  etatHistorique = history.state;
+  return history.state?.derniere === "defilement";
+}
+
 // Va à un écran : l'historique est remis en forme pour que le retour suive toujours le même chemin
 // (fiche → liste → fermeture), quels que soient les écrans visités entre-temps.
 async function naviguer(cible) {
@@ -310,7 +341,7 @@ async function naviguer(cible) {
     pile = pile.slice(0, commun);
   }
   for (let niveau = commun; niveau < chaine.length; niveau++) {
-    history.pushState({ niveau }, "", chaine[niveau]);
+    empiler({ niveau }, chaine[niveau]);
     pile.push(chaine[niveau]);
   }
   await afficher();
@@ -326,6 +357,8 @@ window.addEventListener("popstate", (evenement) => {
     resoudre();
     return;
   }
+  // Retour depuis une liste descendue : son entrée reste en avant, prête à resservir.
+  retenirEnAvant(quittee);
   const adresse = normaliserAdresse(location.hash);
   const niveau = evenement.state?.niveau;
   if (niveau == null) {
@@ -412,7 +445,11 @@ window.addEventListener("scroll", () => {
 
 // Retire les entrées du dessus dont l'étape n'est plus en cours, et efface la marque des autres.
 async function nettoyerEtapes() {
-  while (history.state?.derniere && !ETAPES_LISTE[history.state.derniere]?.active()) await reculer(1);
+  while (history.state?.derniere && !ETAPES_LISTE[history.state.derniere]?.active()) {
+    const quittee = history.state;
+    await reculer(1);
+    retenirEnAvant(quittee);
+  }
   const courant = history.state ?? {};
   const inactives = Object.keys(ETAPES_LISTE).filter((nom) => courant[nom] && !ETAPES_LISTE[nom].active());
   if (inactives.length) history.replaceState({ ...courant, ...Object.fromEntries(inactives.map((nom) => [nom, false])) }, "");
@@ -428,7 +465,9 @@ function suivreEtapes() {
     await nettoyerEtapes();
     for (const [nom, etape] of Object.entries(ETAPES_LISTE)) {
       const courant = history.state ?? {};
-      if (etape.active() && !courant[nom]) history.pushState({ ...courant, [nom]: true, derniere: nom }, "");
+      if (!etape.active() || courant[nom]) continue;
+      if (nom === "defilement" && await avancer()) continue;
+      empiler({ ...courant, [nom]: true, derniere: nom });
     }
     etatHistorique = history.state;
   });
@@ -478,7 +517,7 @@ function initialiserHistorique() {
   history.replaceState({ niveau: 0 }, "", premiere);
   pile = [premiere];
   for (const adresse of suite) {
-    history.pushState({ niveau: pile.length }, "", adresse);
+    empiler({ niveau: pile.length }, adresse);
     pile.push(adresse);
   }
 }
@@ -1005,7 +1044,7 @@ function ouvrirVisionneuse(source, description) {
     if (evenement.key === "Escape") fermer();
   }
   boutonFermer.addEventListener("click", fermer);
-  history.pushState({ ...history.state, visionneuse: true }, "");
+  empiler({ ...history.state, visionneuse: true });
   window.addEventListener("popstate", surRetour);
   document.addEventListener("keydown", surTouche);
   document.body.classList.add("visionneuse-ouverte");
