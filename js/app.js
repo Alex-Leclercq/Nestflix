@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.30";
+const VERSION = "0.4.31";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -571,11 +571,10 @@ function ecranCollection({ incontournables = false } = {}) {
   });
   const panneau = el("div", { classe: "panneau-filtres", hidden: !etat.filtresOuverts });
 
-  const barre = el("div", { classe: "barre-outils" },
-    recherche,
-    el("label", { classe: "classement__libelle" }, "Classer par",
-      el("span", { classe: "classement__choix" }, selectClassement, el("span", { classe: "classement__chevron", "aria-hidden": "true" }))),
-    panneau);
+  // « Classer par » : masqué tant que le panneau des filtres est ouvert, pour ne pas s'y tromper.
+  const classement = el("label", { classe: "classement__libelle", hidden: etat.filtresOuverts }, "Classer par",
+    el("span", { classe: "classement__choix" }, selectClassement, el("span", { classe: "classement__chevron", "aria-hidden": "true" })));
+  const barre = el("div", { classe: "barre-outils" }, recherche, classement, panneau);
 
   const compteur = el("p", { classe: "compteur" });
   const boutonHasard = el("button", { type: "button", classe: "bouton-hasard" }, icone("hasard"), "Au hasard");
@@ -599,6 +598,7 @@ function ecranCollection({ incontournables = false } = {}) {
   function basculerPanneau(ouvert) {
     etat.filtresOuverts = ouvert;
     panneau.hidden = !ouvert;
+    classement.hidden = ouvert;
     boutonFiltres.setAttribute("aria-expanded", String(ouvert));
     zoneListe.classList.toggle("zone-liste--voilee", ouvert);
     suivreEtapes();
