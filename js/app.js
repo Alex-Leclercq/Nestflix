@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.36";
+const VERSION = "0.4.38";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -432,15 +432,34 @@ const ETAPES_LISTE = {
 
 // Une liste (collection, incontournables) est descendue au-delà de ce seuil, en pixels.
 const SEUIL_DEFILEMENT = 40;
-const listeDescendue = () => window.scrollY > SEUIL_DEFILEMENT
-  && normaliserAdresse(location.hash) === routeAffichee && ["collection", "incontournables"].includes(routeActuelle().nom);
+// Une liste (collection, incontournables) est à l'écran : les étapes de liste ne valent que là.
+const surUneListe = () => normaliserAdresse(location.hash) === routeAffichee
+  && ["collection", "incontournables"].includes(routeActuelle().nom);
+const listeDescendue = () => window.scrollY > SEUIL_DEFILEMENT && surUneListe();
 // Suivi du défilement : une entrée d'historique dès que la liste descend, retirée quand elle revient
 // tout en haut ; seuls ces passages comptent, pas chaque pixel.
+// Une descente faite au doigt est notée quand le doigt se lève : les navigateurs ignorent au retour
+// une entrée ajoutée sans que la page ait été touchée, et le lever du doigt peut compter comme un
+// toucher, pas le défilement lui-même (sans cela, ouvrir l'application, descendre puis faire retour
+// la fermait au lieu de remonter la liste).
 let descendue = false;
 window.addEventListener("scroll", () => {
   if (listeDescendue() === descendue) return;
+  if (!descendue && toucheEnCours) return; // notée au lever du doigt
   descendue = !descendue;
   suivreEtapes();
+}, { passive: true });
+window.addEventListener("touchend", () => {
+  if (descendue || !listeDescendue()) return;
+  descendue = true;
+  const courant = history.state ?? {};
+  // Ajout immédiat, pendant le geste ; sinon (suivi occupé, entrée en avant à reprendre) par le suivi.
+  if (suivisEnAttente || courant.defilement || defilementEnAvant === JSON.stringify(courant)) {
+    suivreEtapes();
+    return;
+  }
+  empiler({ ...courant, defilement: true, derniere: "defilement" });
+  etatHistorique = history.state;
 }, { passive: true });
 
 // Retire les entrées du dessus dont l'étape n'est plus en cours, et efface la marque des autres.
@@ -460,8 +479,13 @@ async function nettoyerEtapes() {
 // à la main (champ vidé, Titre rechoisi, curseur ramené au bout, panneau refermé), puis ajoute une
 // entrée pour chaque étape qui vient de commencer.
 let suiviEnCours = Promise.resolve();
+let suivisEnAttente = 0;
 function suivreEtapes() {
+  suivisEnAttente++;
   suiviEnCours = suiviEnCours.then(async () => {
+    // Ailleurs (fiche…), rien à suivre : le classement en cours, par exemple, ne doit pas ajouter
+    // son entrée au-dessus de la fiche (il fallait alors deux retours pour en sortir).
+    if (!surUneListe()) return;
     await nettoyerEtapes();
     for (const [nom, etape] of Object.entries(ETAPES_LISTE)) {
       const courant = history.state ?? {};
@@ -470,7 +494,7 @@ function suivreEtapes() {
       empiler({ ...courant, [nom]: true, derniere: nom });
     }
     etatHistorique = history.state;
-  });
+  }).finally(() => { suivisEnAttente--; });
   return suiviEnCours;
 }
 
