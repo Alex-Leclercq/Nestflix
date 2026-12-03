@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.34";
+const VERSION = "0.4.36";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -291,18 +291,57 @@ function reculer(n) {
   });
 }
 
+// Entrée « liste descendue » laissée juste devant nous par un retour (l'état d'où on l'a quittée),
+// ou null. Quand la liste redescend depuis ce même état, on y revient (history.forward) au lieu
+// d'en ajouter une nouvelle : les navigateurs sautent au retour une entrée ajoutée sans que la page
+// ait été touchée entre-temps (faire défiler ne compte pas), et l'application se fermait.
+let defilementEnAvant = null;
+function retenirEnAvant(quittee) {
+  defilementEnAvant = quittee?.derniere === "defilement" ? JSON.stringify(history.state) : null;
+}
+
+// Ajoute une entrée à l'historique (toute entrée en avant disparaît alors).
+function empiler(etatEntree, adresse) {
+  defilementEnAvant = null;
+  if (adresse === undefined) history.pushState(etatEntree, "");
+  else history.pushState(etatEntree, "", adresse);
+}
+
+// Revient sur l'entrée « liste descendue » restée en avant ; vrai si c'est fait.
+async function avancer() {
+  const attendu = defilementEnAvant;
+  defilementEnAvant = null;
+  if (!attendu || JSON.stringify(history.state) !== attendu) return false;
+  await new Promise((resoudre) => {
+    attenteRetour = resoudre;
+    history.forward();
+    // Rien en avant finalement : on n'attend pas indéfiniment.
+    setTimeout(() => { if (attenteRetour === resoudre) { attenteRetour = null; resoudre(); } }, 500);
+  });
+  etatHistorique = history.state;
+  return history.state?.derniere === "defilement";
+}
+
 // Va à un écran : l'historique est remis en forme pour que le retour suive toujours le même chemin
 // (fiche → liste → fermeture), quels que soient les écrans visités entre-temps.
 async function naviguer(cible) {
   const chaine = chaineNavigation(pile, cible);
   let commun = 0;
   while (commun < pile.length && commun < chaine.length && pile[commun] === chaine[commun]) commun++;
-  if (commun < pile.length) {
+  if (commun === 0) {
+    // Autre onglet de départ (collection ↔ incontournables) : on redescend à la toute première
+    // entrée de l'application, qui prend la nouvelle adresse ; le retour depuis lui la fermera.
+    if (pile.length > 1) await reculer(pile.length - 1);
+    while (history.state?.derniere) await reculer(1);
+    history.replaceState({ niveau: 0 }, "", chaine[0]);
+    pile = [chaine[0]];
+    commun = 1;
+  } else if (commun < pile.length) {
     await reculer(pile.length - commun);
     pile = pile.slice(0, commun);
   }
   for (let niveau = commun; niveau < chaine.length; niveau++) {
-    history.pushState({ niveau }, "", chaine[niveau]);
+    empiler({ niveau }, chaine[niveau]);
     pile.push(chaine[niveau]);
   }
   await afficher();
@@ -318,6 +357,8 @@ window.addEventListener("popstate", (evenement) => {
     resoudre();
     return;
   }
+  // Retour depuis une liste descendue : son entrée reste en avant, prête à resservir.
+  retenirEnAvant(quittee);
   const adresse = normaliserAdresse(location.hash);
   const niveau = evenement.state?.niveau;
   if (niveau == null) {
@@ -404,7 +445,11 @@ window.addEventListener("scroll", () => {
 
 // Retire les entrées du dessus dont l'étape n'est plus en cours, et efface la marque des autres.
 async function nettoyerEtapes() {
-  while (history.state?.derniere && !ETAPES_LISTE[history.state.derniere]?.active()) await reculer(1);
+  while (history.state?.derniere && !ETAPES_LISTE[history.state.derniere]?.active()) {
+    const quittee = history.state;
+    await reculer(1);
+    retenirEnAvant(quittee);
+  }
   const courant = history.state ?? {};
   const inactives = Object.keys(ETAPES_LISTE).filter((nom) => courant[nom] && !ETAPES_LISTE[nom].active());
   if (inactives.length) history.replaceState({ ...courant, ...Object.fromEntries(inactives.map((nom) => [nom, false])) }, "");
@@ -420,7 +465,9 @@ function suivreEtapes() {
     await nettoyerEtapes();
     for (const [nom, etape] of Object.entries(ETAPES_LISTE)) {
       const courant = history.state ?? {};
-      if (etape.active() && !courant[nom]) history.pushState({ ...courant, [nom]: true, derniere: nom }, "");
+      if (!etape.active() || courant[nom]) continue;
+      if (nom === "defilement" && await avancer()) continue;
+      empiler({ ...courant, [nom]: true, derniere: nom });
     }
     etatHistorique = history.state;
   });
@@ -466,11 +513,11 @@ async function allerALaListe(adresse, liste) {
 // Au démarrage : la collection est toujours la première entrée ; une adresse profonde (fiche…) est
 // reconstruite par-dessus, pour que le retour mène à la liste.
 function initialiserHistorique() {
-  const depart = normaliserAdresse(location.hash);
-  history.replaceState({ niveau: 0 }, "", RACINE);
-  pile = [RACINE];
-  for (const adresse of chaineNavigation(pile, depart).slice(1)) {
-    history.pushState({ niveau: pile.length }, "", adresse);
+  const [premiere, ...suite] = chaineNavigation([RACINE], normaliserAdresse(location.hash));
+  history.replaceState({ niveau: 0 }, "", premiere);
+  pile = [premiere];
+  for (const adresse of suite) {
+    empiler({ niveau: pile.length }, adresse);
     pile.push(adresse);
   }
 }
@@ -660,6 +707,9 @@ function ecranCollection({ incontournables = false } = {}) {
       majResultats();
     },
   }, libelle);
+  // Filtres du panneau en cours (le statut ne compte pas sur les incontournables, où il est caché).
+  const nombreFiltresActifs = () => f.ages.size + (incontournables ? 0 : f.statuts.size) + f.formats.size
+    + (f.genre ? 1 : 0) + (dureeLimitee(f) ? 1 : 0);
   const basculer = (ensemble, valeur) => (ensemble.has(valeur) ? ensemble.delete(valeur) : ensemble.add(valeur));
 
   function construirePanneau() {
@@ -688,6 +738,8 @@ function ecranCollection({ incontournables = false } = {}) {
         el("button", {
           type: "button", classe: "bouton bouton--discret",
           onclick: () => {
+            // Rien à effacer : le bouton referme simplement le panneau.
+            if (!nombreFiltresActifs() && !f.texte.trim()) { basculerPanneau(false); return; }
             f.ages.clear(); f.statuts.clear(); f.formats.clear(); f.genre = null; f.texte = "";
             champ.value = ""; remettreDuree();
             construirePanneau(); majResultats(); suivreEtapes();
@@ -703,8 +755,7 @@ function ecranCollection({ incontournables = false } = {}) {
     const base = incontournables ? tous.filter((film) => lireStatut(film) === "incontournable") : tous;
     const trouves = filtrer(base, incontournables ? { ...f, statuts: new Set() } : f);
     derniereListe = trouves;
-    const actifs = f.ages.size + (incontournables ? 0 : f.statuts.size) + f.formats.size + (f.genre ? 1 : 0)
-      + (dureeLimitee(f) ? 1 : 0);
+    const actifs = nombreFiltresActifs();
     boutonFiltres.querySelector(".bouton-filtres__nombre").textContent = actifs ? String(actifs) : "";
     boutonFiltres.classList.toggle("bouton-filtres--actif", actifs > 0);
     boutonFiltres.setAttribute("aria-label", actifs ? `Filtres (${actifs} actif${actifs > 1 ? "s" : ""})` : "Filtres");
@@ -993,7 +1044,7 @@ function ouvrirVisionneuse(source, description) {
     if (evenement.key === "Escape") fermer();
   }
   boutonFermer.addEventListener("click", fermer);
-  history.pushState({ ...history.state, visionneuse: true }, "");
+  empiler({ ...history.state, visionneuse: true });
   window.addEventListener("popstate", surRetour);
   document.addEventListener("keydown", surTouche);
   document.body.classList.add("visionneuse-ouverte");
