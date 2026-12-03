@@ -231,7 +231,7 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
 .duree__valeur--active { color: var(--miel); font-weight: 600; }
 /* Curseur à deux poignées : deux curseurs superposés ; leurs rails sont transparents et ne
    captent pas le doigt, seules les poignées le font. */
-.duree__piste { --poignee: 24px; position: relative; grid-column: 1 / -1; height: 36px; }
+.duree__piste { --poignee: 24px; --hauteur-piste: 36px; position: relative; grid-column: 1 / -1; height: var(--hauteur-piste); }
 .duree__rail, .duree__plage {
   position: absolute;
   top: 50%;
@@ -267,7 +267,7 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
   pointer-events: auto;
   width: var(--poignee);
   height: var(--poignee);
-  margin-top: calc((36px - var(--poignee)) / 2);
+  margin-top: calc((var(--hauteur-piste) - var(--poignee)) / 2);
   border-radius: 50%;
   border: 3px solid var(--surface);
   background: var(--miel);
@@ -354,13 +354,17 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
   display: grid;
   gap: 12px;
   margin-top: 12px;
-  padding: 14px;
+  padding: 12px 14px;
   border-radius: var(--rayon);
   background: var(--surface);
   border: 1px solid var(--bordure);
-  max-height: 55vh;
-  overflow-y: auto;
 }
+/* Panneau d'un seul tenant, sans défilement interne : rangées resserrées. */
+.panneau-filtres .groupe-filtres { gap: 4px; }
+.panneau-filtres .groupe-filtres legend { margin-bottom: 4px; }
+.panneau-filtres .pastille { min-height: 34px; }
+.panneau-filtres .champ { min-height: 36px; }
+.panneau-filtres .duree__piste { --hauteur-piste: 30px; }
 .panneau-filtres__actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 
 /* Panneau des filtres ouvert : la liste est grisée, un toucher dessus referme le panneau. */
