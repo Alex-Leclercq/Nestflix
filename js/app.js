@@ -15,7 +15,7 @@ import { RACINE, chaineNavigation, normaliserAdresse } from "./navigation.js";
 import { ajouter, changerJaquette, completerDepuisTmdb, modifier, recevoir, supprimer } from "./synchro.js";
 import { creerClientTmdb, telechargerAffiche, urlImage } from "./tmdb.js";
 
-const VERSION = "0.4.40";
+const VERSION = "0.4.41";
 const DEPOT_PAR_DEFAUT = { proprietaire: "Alex-Leclercq", nom: "Nestflix-Films" };
 
 // ---------------------------------------------------------------------------
@@ -59,7 +59,6 @@ const ICONES = {
   revoir: "M4 12a8 8 0 1 0 2.3-5.7 M4 4v4.5h4.5",
   poubelle: "M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1-13 M9 7V4h6v3",
   croix: "M6 6l12 12 M18 6 6 18",
-  haut: "M12 19V5 M5 12l7-7 7 7",
   photo: "M4 8h3l2-3h6l2 3h3v11H4z M12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7z",
 };
 
@@ -469,21 +468,8 @@ async function allerALaListe(adresse, liste) {
   await suivreEtapes();
 }
 
-// Bouton ↑ « Remonter en haut », en bas à droite au-dessus de la barre de navigation : il apparaît
-// sur les listes (collection, incontournables) descendues d'environ un écran, sauf panneau des
-// filtres ouvert.
+// Remonte la liste tout en haut, en douceur (onglet déjà affiché touché).
 const remonterEnHaut = () => window.scrollTo({ top: 0, behavior: "smooth" });
-const boutonHaut = el("button", {
-  type: "button", classe: "remonter", "aria-label": "Remonter en haut", tabindex: "-1", onclick: remonterEnHaut,
-}, icone("haut"));
-document.body.append(boutonHaut);
-function majBoutonHaut() {
-  const visible = surUneListe() && !etat.filtresOuverts && window.scrollY > window.innerHeight * 0.8;
-  boutonHaut.classList.toggle("remonter--visible", visible);
-  boutonHaut.tabIndex = visible ? 0 : -1;
-  boutonHaut.setAttribute("aria-hidden", String(!visible));
-}
-window.addEventListener("scroll", majBoutonHaut, { passive: true });
 
 // Au démarrage : la collection est toujours la première entrée ; une adresse profonde (fiche…) est
 // reconstruite par-dessus, pour que le retour mène à la liste.
@@ -537,7 +523,6 @@ async function afficher({ retour = false } = {}) {
   const retourSurFiche = retour && route.nom === "film";
   const position = liste || retourSurFiche ? etat.defilement.get(routeAffichee) ?? 0 : 0;
   placerLaPage(position);
-  majBoutonHaut();
 }
 
 // Place la page tout de suite, puis encore juste après l'affichage (images, clavier qui se ferme…) :
@@ -666,7 +651,6 @@ function ecranCollection({ incontournables = false } = {}) {
     classement.hidden = ouvert;
     boutonFiltres.setAttribute("aria-expanded", String(ouvert));
     zoneListe.classList.toggle("zone-liste--voilee", ouvert);
-    majBoutonHaut();
     suivreEtapes();
   }
   // Bouton du bas du panneau : referme le panneau ; son texte donne le nombre de films trouvés.
