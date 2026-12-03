@@ -297,13 +297,14 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
   height: 38px;
   padding: 0 10px;
   border-radius: 999px;
-  border: 0;
-  background: transparent;
-  color: var(--texte-doux);
+  border: 1px solid var(--bordure);
+  background: var(--surface-2);
+  color: var(--miel);
   cursor: pointer;
 }
-.bouton-filtres[aria-expanded="true"] { background: var(--surface-2); color: var(--texte); }
-.bouton-filtres--actif, .bouton-filtres--actif[aria-expanded="true"] { background: var(--miel); color: var(--sur-miel); }
+.bouton-filtres .icone { stroke-width: 2.4; }
+.bouton-filtres[aria-expanded="true"] { border-color: var(--miel); }
+.bouton-filtres--actif, .bouton-filtres--actif[aria-expanded="true"] { background: var(--miel); border-color: var(--miel); color: var(--sur-miel); }
 .bouton-filtres__nombre:empty { display: none; }
 .bouton-filtres__nombre { font-size: 0.85rem; font-weight: 700; }
 
@@ -510,13 +511,8 @@ body.plein-ecran .vue { padding-bottom: calc(40px + env(safe-area-inset-bottom))
   background: rgba(16, 24, 40, 0.88);
 }
 .badge-statut .icone { width: 15px; height: 15px; stroke-width: 2.2; }
-/* Liseré de la couleur de l'icône, pour détacher la pastille de l'affiche. L'incontournable (disque
-   doré) a un fin trait sombre entre le disque et son liseré, sinon le liseré se confondrait avec lui. */
-.badge-statut--incontournable {
-  background: var(--statut-incontournable);
-  color: var(--sur-miel);
-  box-shadow: 0 0 0 1px rgba(16, 24, 40, 0.88), 0 0 0 2.5px var(--statut-incontournable);
-}
+/* Liseré de la couleur de l'icône, pour détacher la pastille de l'affiche. */
+.badge-statut--incontournable { color: var(--statut-incontournable); box-shadow: inset 0 0 0 1.5px var(--statut-incontournable); }
 .badge-statut--incontournable .icone { fill: currentColor; }
 .badge-statut--a-revoir { color: var(--statut-a-revoir); box-shadow: inset 0 0 0 1.5px var(--statut-a-revoir); }
 .badge-statut--vu { color: var(--statut-vu); box-shadow: inset 0 0 0 1.5px var(--statut-vu); }
